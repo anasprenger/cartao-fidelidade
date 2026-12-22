@@ -507,7 +507,7 @@ def ver_carteira(request: Request, carteira: str):
     for c in cartoes:
         c["m"] = marca.montar(c["empresa"])
         c["falta"] = max(c["m"]["total"] - c["carimbos"], 0)
-    cartoes.sort(key=lambda c: c["falta"] > 0)  # prêmios liberados primeiro
+    cartoes.sort(key=lambda c: c["falta"] == 0)  # o último fica na frente da pilha: prêmio liberado
     endereco = f"https://{request.url.netloc}/carteira/{quote(carteira, safe='')}"
     return telas.TemplateResponse(request, "carteira.html", {
         "m": marca.montar(None), "cartoes": cartoes, "carteira": carteira,

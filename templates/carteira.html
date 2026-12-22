@@ -6,10 +6,18 @@
 <link rel="apple-touch-icon" href="/icone-carteira.png"><link rel="icon" href="/icone-carteira.png">
 <style>
 body{background:var(--lilas)}.aviso .cheio{background:#fff}h1{font-size:46px}
-.vale{display:block;border-radius:30px;padding:20px;margin-bottom:12px;text-decoration:none}
-.vale .topo{margin-bottom:12px}.vale .topo span{flex:1;overflow-wrap:anywhere}
-.barra{height:14px;border-radius:9px;border:1px solid currentColor;overflow:hidden;margin-bottom:8px}
-.barra i{display:block;height:100%;background:currentColor}
+main{overflow:hidden}
+.pilha{--h:384px;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:80px;padding-bottom:calc(var(--h) - 80px);margin-bottom:22px}
+.vale{display:block;position:relative;isolation:isolate;overflow:hidden;height:var(--h);border-radius:30px;padding:14px 20px 22px;text-decoration:none;box-shadow:0 -5px 20px rgba(22,19,28,.2)}
+.pilha.viva{display:block;position:relative;padding:0;transition:height .4s cubic-bezier(.3,.9,.3,1)}
+.pilha.viva .vale{position:absolute;left:0;right:0;top:0;transition:transform .4s cubic-bezier(.3,.9,.3,1)}
+.pilha.aberta{overflow:hidden;border-radius:30px}.pilha.aberta .vale{box-shadow:0 -6px 12px -6px rgba(22,19,28,.3)}
+.vale .topo{height:52px}.vale .topo>span:not(.conta){flex:1;min-width:0;line-height:1.25}
+.vale .loja{display:block;font-weight:700;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conta{flex:none;font-weight:700;font-size:16px;padding:7px 13px;border-radius:99px;border:1.5px solid currentColor}
+.conta.cheia{background:var(--amarelo);color:var(--tinta);border-color:var(--amarelo)}
+.vale .quem{display:block;font-size:30px;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin-top:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vale .selos{margin:16px 0}
 </style>{% endblock %}
 {% block titulo %}Meus cartões{% endblock %}
 {% block corpo %}
@@ -18,13 +26,16 @@ body{background:var(--lilas)}.aviso .cheio{background:#fff}h1{font-size:46px}
   Trocou de celular? Use esta carteira aqui para os próximos cartões caírem nela.
   <button class="cheio">Usar neste celular</button>
 </form>{% endif %}
-{% for c in cartoes %}
-<a class="vale" style="background:{{ c.m.cor }};color:{{ c.m.sobre }}" href="/carteira/{{ carteira|urlencode }}/{{ c.codigo }}">
-  <span class="topo">{% if c.m.logo_url %}<img class="logo" src="/icone/{{ c.codigo }}?v={{ c.m.versao }}" alt="">{% endif %}<span><strong>{{ c.m.nome }}</strong><br>{{ c.nome }}</span></span>
-  <span class="barra" style="display:block" aria-hidden="true"><i style="width:{{ [100 * c.carimbos // c.m.total, 100]|min }}%"></i></span>
-  <span>{% if not c.falta %}<strong>Prêmio liberado: {{ c.m.premio }}</strong>{% else %}{{ c.carimbos }} de {{ c.m.total }} carimbos{% endif %}</span>
+{% if cartoes %}<div class="pilha" id="pilha">
+{% for c in cartoes %}<a class="vale" id="c-{{ c.codigo }}" style="background:{{ c.m.cor }};color:{{ c.m.sobre }};--cor:{{ c.m.cor }};--sobre:{{ c.m.sobre }}" href="/carteira/{{ carteira|urlencode }}/{{ c.codigo }}"{% if c.m.contato or c.m.endereco %} data-loja="{{ c.m.nome }}"{% endif %}>
+  <span class="topo">{% if c.m.logo_url %}<img class="logo" src="/icone/{{ c.codigo }}?v={{ c.m.versao }}" alt="">{% endif %}<span class="loja">{{ c.m.nome }}</span><span class="conta{% if not c.falta %} cheia{% endif %}">{% if c.falta %}{{ c.carimbos }} de {{ c.m.total }}{% else %}Prêmio{% endif %}</span></span>
+  <span class="quem">{{ c.nome }}</span>
+  <span class="selos" aria-hidden="true">{% for i in range(1, c.m.total + 1) %}<span class="selo{% if i <= c.carimbos %} on{% endif %}">{% if i <= c.carimbos %}{{ icone.certo() }}{% else %}{{ i }}{% endif %}</span>{% endfor %}</span>
+  <strong>{% if not c.falta %}Prêmio liberado: {{ c.m.premio }}{% elif c.falta == 1 %}Falta 1 carimbo. Prêmio: {{ c.m.premio }}{% else %}Faltam {{ c.falta }} carimbos. Prêmio: {{ c.m.premio }}{% endif %}</strong>
 </a>
-{% else %}<p>Nenhum cartão por aqui. Abra o link que a loja enviou no WhatsApp, e ele aparece nesta tela.</p>{% endfor %}
+{% endfor %}</div>
+<a class="botao forte cheio" id="contato" style="margin:0 0 16px" hidden></a>
+{% else %}<p>Nenhum cartão por aqui. Abra o link que a loja enviou no WhatsApp, e ele aparece nesta tela.</p>{% endif %}
 <div id="dica" class="aviso" hidden><span id="passos"></span><button type="button" id="feito" class="cheio">Já adicionei</button></div>
 {% if cartoes %}
 <section><a class="botao cheio" style="margin-top:0" href="{{ copia }}" target="_blank" rel="noopener">Salvar cópia no meu WhatsApp</a>
@@ -34,6 +45,48 @@ body{background:var(--lilas)}.aviso .cheio{background:#fff}h1{font-size:46px}
 </details></section>
 {% endif %}
 <script>
+// Pilha de cartões: tocar em um traz ele inteiro para cima e desce os outros. Tocar de novo fecha.
+(function () {
+  var pilha = document.getElementById("pilha"), contato = document.getElementById("contato");
+  if (!pilha) return;
+  var vales = [].slice.call(pilha.querySelectorAll(".vale")), n = vales.length, FAIXA = 80, ABA = 72, aberto = -1, H = 0;
+  function medir() {
+    H = 0;
+    vales.forEach(function (v) { v.style.height = "auto"; H = Math.max(H, v.offsetHeight); });
+    vales.forEach(function (v) { v.style.height = H + "px"; });
+  }
+  function arrumar() {
+    var k = 0;
+    vales.forEach(function (v, i) {
+      var y = aberto < 0 ? i * FAIXA : i === aberto ? 0 : H + 22 + ABA * k++;
+      v.style.transform = "translateY(" + y + "px)";
+      if (n > 1) v.setAttribute("aria-expanded", i === aberto);
+    });
+    pilha.classList.toggle("aberta", aberto >= 0 && n > 1);
+    pilha.style.height = (aberto < 0 || n === 1 ? (n - 1) * FAIXA + H : H + 22 + ABA * (n - 1) + 8) + "px";
+    var v = vales[n === 1 ? 0 : aberto], loja = v && v.dataset.loja;
+    contato.hidden = !loja;
+    if (loja) { contato.textContent = "Contato de " + loja; contato.href = v.href; }
+  }
+  vales.forEach(function (v, i) {
+    if (n > 1) v.setAttribute("role", "button");
+    function tocar(e) {
+      e.preventDefault();
+      if (n === 1) return;
+      aberto = aberto === i ? -1 : i;
+      history.replaceState(null, "", aberto < 0 ? location.pathname : "#" + v.id);
+      arrumar();
+      if (aberto >= 0) scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    }
+    v.addEventListener("click", tocar);
+    v.addEventListener("keydown", function (e) { if (e.key === " ") tocar(e); });
+    if (n > 1 && location.hash === "#" + v.id) aberto = i;
+  });
+  pilha.classList.add("viva");
+  medir(); arrumar();
+  addEventListener("resize", function () { medir(); arrumar(); });
+  if (document.fonts) document.fonts.ready.then(function () { medir(); arrumar(); });
+})();
 // O recado some quando a carteira abre pela Tela de Início ou depois de "Já adicionei".
 (function () {
   var dica = document.getElementById("dica"), usar = document.getElementById("usar"), feito = false;

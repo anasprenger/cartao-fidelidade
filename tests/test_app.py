@@ -220,9 +220,9 @@ def test_profissional_nao_guarda_sem_querer(web):
     assert 'id="guardar"' in web.get("/cartao/abc").text
 
 
-def test_carteira_mostra_premio_primeiro_e_marcas(web):
+def test_carteira_poe_premio_na_frente_da_pilha(web):
     html = web.get("/carteira/w1").text
-    assert html.index("Prêmio liberado") < html.index("3 de 8 carimbos")
+    assert html.index("3 de 8") < html.index("Prêmio liberado")
     assert "background:#ffe08a;color:#16131c" in html and "Usar neste celular" in html
     assert "Meus cartões</a>" in web.get("/carteira/w1/abc").text
     assert "Nenhum cartão" in web.get("/carteira/errada").text

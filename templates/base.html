@@ -23,7 +23,9 @@ section,.bloco{background:#fff;border-radius:28px;padding:20px;margin:0 0 14px}
 .linha{display:flex;justify-content:space-between;align-items:center;gap:12px;overflow-wrap:anywhere}
 .acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 form{margin:0}label{display:block;font-size:15px;font-weight:600;margin:14px 0 6px}
-input,select{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:52px;padding:10px 18px;border:1.5px solid #8d8596;border-radius:20px;background:#fff;color:inherit;font:inherit}
+input,select,textarea{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:52px;padding:10px 18px;border:1.5px solid #8d8596;border-radius:20px;background:#fff;color:inherit;font:inherit}
+textarea{min-height:130px;resize:vertical;line-height:1.4}
+button[aria-busy]{opacity:.65}
 select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2316131c' stroke-width='2'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 18px center;padding-right:44px}
 input[type=checkbox]{-webkit-appearance:auto;appearance:auto;display:inline-block;width:22px;height:22px;min-height:0;margin:0 8px 0 0;vertical-align:-5px;accent-color:var(--tinta)}
 input[type=color]{width:84px;padding:7px}input[type=file]{padding:8px;font-size:15px}
@@ -63,5 +65,18 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 <a href="/procedimentos"{% if aba == "procedimentos" %} aria-current="page"{% endif %}>{{ icone.procedimentos() }}<span>Procedimentos</span></a>
 <a href="/"{% if aba == "loja" %} aria-current="page"{% endif %}>{% if m.logo_url %}<img src="{{ m.logo_url }}" alt="">{% else %}{{ icone.loja() }}{% endif %}<span>{{ m.nome }}</span></a>
 </nav>{% endif %}
+<script>
+// Toque duplo: depois do primeiro envio, o formulário trava até a próxima página abrir.
+document.addEventListener("submit", function (e) {
+  var f = e.target;
+  if (e.defaultPrevented) return;
+  if (f.dataset.enviado) { e.preventDefault(); return; }
+  f.dataset.enviado = "1";
+  var b = e.submitter || f.querySelector("button");
+  if (b) { b.setAttribute("aria-busy", "true"); b.textContent = "Um instante..."; }
+});
+// Voltar pelo navegador pode mostrar a tela antiga travada: recarrega.
+addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
+</script>
 </body>
 </html>

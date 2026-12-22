@@ -4,7 +4,7 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -14,10 +14,13 @@ from fastapi.templating import Jinja2Templates
 
 import banco
 import marca
+import mensagens
 from banco import Banco, SessaoExpirada
 
 app = FastAPI(title="Cartão fidelidade", docs_url=None, redoc_url=None, openapi_url=None)
 telas = Jinja2Templates(directory=Path(__file__).parent / "templates")
+# Cada formulário leva uma chave única: se chegar duas vezes, o banco só aceita a primeira.
+telas.env.globals["nova_chave"] = lambda: str(uuid4())
 
 
 def agora() -> datetime:
@@ -79,7 +82,7 @@ def pedir_empresa(request, erro):
 
 
 def buscar_empresa(b: Banco) -> dict | None:
-    achados = b.listar("empresas", select="nome,contato,endereco,cor,logo,total,premio")
+    achados = b.listar("empresas", select="nome,contato,endereco,cor,logo,total,premio,msg_cartao,msg_lembrete")
     return achados[0] if achados else None
 
 
@@ -102,9 +105,10 @@ def voltar(aviso="", pagina="/"):
     return RedirectResponse(f"{pagina}?aviso={quote(aviso)}" if aviso else pagina, 303)
 
 
-def mensagem_cartao(request: Request, c: dict, empresa: str) -> str:
-    return whatsapp(c["telefone"], f"Oi, {c['nome']}! Aqui está o seu cartão fidelidade ({empresa}): "
-                    f"https://{request.url.netloc}/cartao/{c['codigo']}")
+def mensagem_cartao(request: Request, c: dict, m: dict) -> str:
+    return whatsapp(c["telefone"], mensagens.preencher(
+        m, "msg_cartao", cliente=c["nome"], premio=m["premio"],
+        link=f"https://{request.url.netloc}/cartao/{c['codigo']}"))
 
 
 def whatsapp(telefone, texto):
@@ -223,8 +227,9 @@ def buscar_agenda(b: Banco, m: dict) -> list[dict]:
         a["procedimento"] = (a["procedimentos"] or {}).get("nome", "")
         a["data"], a["hora"] = quando.date(), f"{quando:%H:%M}"
         a["perto"] = hoje <= quando <= limite
-        a["lembrar"] = whatsapp(pessoa["telefone"], f"Oi, {pessoa['nome']}! Passando para lembrar do seu "
-                                f"horário dia {quando:%d/%m} às {quando:%H:%M}. {m['nome']}")
+        a["lembrar"] = whatsapp(pessoa["telefone"], mensagens.preencher(
+            m, "msg_lembrete", cliente=pessoa["nome"], data=f"{quando:%d/%m}", hora=a["hora"],
+            procedimento=a["procedimento"] or "atendimento"))
     return agenda
 
 
@@ -275,6 +280,26 @@ def ver_clientes(request: Request, aviso: str = "", b: Banco = Depends(logada)):
         "clientes": b.listar("clientes", select="id,nome,carimbos", order="nome")})
 
 
+@app.get("/mensagens")
+def ver_mensagens(request: Request, aviso: str = "", b: Banco = Depends(logada)):
+    m = minha_marca(b)
+    return telas.TemplateResponse(request, "mensagens.html", {
+        "m": m, "aba": "loja", "aviso": aviso[:120], "padrao": mensagens.PADRAO, "campos": mensagens.CAMPOS,
+        "textos": {q: mensagens.texto(m, q) for q in mensagens.PADRAO},
+        "exemplo": {"cliente": "Maria", "empresa": m["nome"], "premio": m["premio"], "data": "15/01", "hora": "14:00",
+                    "procedimento": "atendimento", "link": f"https://{request.url.netloc}/cartao/exemplo"}})
+
+
+@app.post("/mensagens")
+def salvar_mensagens(msg_cartao: str = Form(""), msg_lembrete: str = Form(""), b: Banco = Depends(logada)):
+    dados = {}
+    for qual, novo in (("msg_cartao", msg_cartao), ("msg_lembrete", msg_lembrete)):
+        novo = novo.replace("\r\n", "\n").strip()[:600]
+        dados[qual] = "" if novo == mensagens.PADRAO[qual] else novo  # vazio volta ao padrão
+    b.atualizar("empresas", dados, dona_id="not.is.null")  # o RLS limita à empresa da conta
+    return voltar("Mensagens salvas.", "/mensagens")
+
+
 @app.get("/procedimentos")
 def ver_procedimentos(request: Request, aviso: str = "", b: Banco = Depends(logada)):
     lista = b.listar("procedimentos", select="id,nome,minutos,preco_centavos,da_carimbo", order="nome")
@@ -299,11 +324,11 @@ def conferir_procedimento(nome: str, minutos: str, preco: str, carimbo: bool) ->
 
 
 @app.post("/procedimentos")
-def novo_procedimento(nome: str = Form(""), minutos: str = Form(""), preco: str = Form(""),
+def novo_procedimento(chave: UUID = Form(default_factory=uuid4), nome: str = Form(""), minutos: str = Form(""), preco: str = Form(""),
                       carimbo: bool = Form(False), b: Banco = Depends(logada)):
     dados, erro = conferir_procedimento(nome, minutos, preco, carimbo)
     if not erro:
-        b.inserir("procedimentos", dados)
+        b.inserir("procedimentos", {"id": str(chave), **dados})
     return voltar(erro or "Procedimento cadastrado.", "/procedimentos")
 
 
@@ -333,11 +358,11 @@ def conferir_cliente(nome: str, telefone: str) -> tuple[dict, str]:
 
 
 @app.post("/clientes")
-def nova_cliente(nome: str = Form(""), telefone: str = Form(""), b: Banco = Depends(logada)):
+def nova_cliente(chave: UUID = Form(default_factory=uuid4), nome: str = Form(""), telefone: str = Form(""), b: Banco = Depends(logada)):
     dados, erro = conferir_cliente(nome, telefone)
     if erro:
         return voltar(erro, "/clientes")
-    b.inserir("clientes", dados)
+    b.inserir("clientes", {"id": str(chave), **dados})
     return voltar(f"Cadastro feito: {dados['nome']}.", "/clientes")
 
 
@@ -355,7 +380,7 @@ def ficha(request: Request, cliente_id: UUID, aviso: str = "", b: Banco = Depend
         h["quando"] = f"{quando:%d/%m/%Y, %H:%M}"
     return telas.TemplateResponse(request, "ficha.html", {
         **c, "m": m, "aba": "clientes", "aviso": aviso[:120], "historico": historico,
-        "enviar": mensagem_cartao(request, c, m["nome"])})
+        "enviar": mensagem_cartao(request, c, m)})
 
 
 @app.post("/clientes/{cliente_id}/editar")
@@ -369,8 +394,8 @@ def editar_cliente(cliente_id: UUID, nome: str = Form(""), telefone: str = Form(
 
 
 @app.post("/clientes/{cliente_id}/carimbar")
-def carimbar(cliente_id: UUID, ficha: bool = Form(False), b: Banco = Depends(logada)):
-    ok = b.funcao("carimbar", p_cliente=str(cliente_id))
+def carimbar(cliente_id: UUID, chave: UUID = Form(default_factory=uuid4), ficha: bool = Form(False), b: Banco = Depends(logada)):
+    ok = b.funcao("carimbar", p_cliente=str(cliente_id), p_chave=str(chave))
     return voltar("Carimbo adicionado." if ok else "Cartela completa: use o prêmio primeiro.",
                   f"/clientes/{cliente_id}" if ficha else "/clientes")
 

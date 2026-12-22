@@ -10,7 +10,7 @@
 <h1>Procedi&shy;mentos</h1>
 {% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
 <details class="novo"{% if not procedimentos %} open{% endif %}><summary class="botao forte">{{ icone.mais() }} Novo procedimento</summary>
-<section><form method="post" action="/procedimentos">{{ campos({}, "novo") }}<button class="forte cheio">Cadastrar procedimento</button></form></section></details>
+<section><form method="post" action="/procedimentos"><input type="hidden" name="chave" value="{{ nova_chave() }}">{{ campos({}, "novo") }}<button class="forte cheio">Cadastrar procedimento</button></form></section></details>
 {% for p in procedimentos %}<section>
   <div class="linha"><h2 style="margin:0">{{ p.nome }}</h2>{% if p.preco %}<strong style="flex:none">{{ p.preco }}</strong>{% endif %}</div>
   <p style="margin:4px 0 0">{{ p.minutos }} min{{ "" if p.da_carimbo else ", não dá carimbo" }}</p>

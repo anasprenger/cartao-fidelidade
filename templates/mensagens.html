@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block titulo %}Mensagens{% endblock %}
+{% block head %}<style>
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{min-height:44px;padding:8px 14px;font-size:15px}
+.balao{background:var(--suave);border-radius:22px 22px 22px 6px;padding:14px 16px;margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>{% endblock %}
+{% macro bloco(qual, titulo, quando) %}<section data-msg="{{ qual }}">
+  <h2>{{ titulo }}</h2>
+  <label for="{{ qual }}" style="font-weight:500">{{ quando }}</label>
+  <textarea id="{{ qual }}" name="{{ qual }}" maxlength="600">{{ textos[qual] }}</textarea>
+  <p style="margin:14px 0 0">Toque para incluir no texto:</p>
+  <div class="chips">{% for c in campos[qual] %}<button type="button" data-campo="{{ c }}">{{ {"cliente": "Nome da cliente", "empresa": "Nome da empresa", "link": "Link do cartão", "premio": "Prêmio", "data": "Data", "hora": "Hora", "procedimento": "Procedimento"}[c] }}</button>{% endfor %}</div>
+  <p style="margin:18px 0 0"><strong>Como a cliente vai receber</strong></p>
+  <div class="balao"></div>
+  <button type="button" data-padrao style="background:none;padding:9px 0 0;text-decoration:underline">Voltar ao texto original</button>
+</section>{% endmacro %}
+{% block corpo %}
+<p><a class="bola" href="/" aria-label="Voltar ao painel">{{ icone.volta() }}</a></p>
+<h1>Mensagens</h1>
+{% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
+<p>O WhatsApp abre com o texto pronto, e você confere antes de enviar.</p>
+<form method="post" action="/mensagens">
+{{ bloco("msg_lembrete", "Lembrete de horário", "Usada no botão Lembrar, na agenda.") }}
+{{ bloco("msg_cartao", "Envio do cartão", "Usada no botão Enviar cartão, na ficha da cliente.") }}
+<button class="forte cheio" style="margin-top:4px">Salvar mensagens</button>
+</form>
+<script>
+(function () {
+  var exemplo = {{ exemplo|tojson }}, padrao = {{ padrao|tojson }};
+  document.querySelectorAll("[data-msg]").forEach(function (s) {
+    var qual = s.dataset.msg, t = s.querySelector("textarea"), balao = s.querySelector(".balao");
+    function ver() {
+      var x = t.value.trim() || padrao[qual];
+      if (qual === "msg_cartao" && x.indexOf("{link}") < 0) x += " {link}";
+      balao.textContent = x.replace(/\{(\w+)\}/g, function (tudo, c) { return exemplo.hasOwnProperty(c) ? exemplo[c] : tudo; });
+    }
+    t.addEventListener("input", ver);
+    s.querySelectorAll("[data-campo]").forEach(function (b) {
+      b.onclick = function () {
+        var campo = "{" + b.dataset.campo + "}", i = t.selectionStart, f = t.selectionEnd;
+        if (t.value.length - (f - i) + campo.length > 600) return;
+        t.setRangeText(campo, i, f, "end"); t.focus(); ver();
+      };
+    });
+    s.querySelector("[data-padrao]").onclick = function () { t.value = padrao[qual]; ver(); };
+    ver();
+  });
+})();
+</script>
+{% endblock %}

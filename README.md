@@ -21,6 +21,7 @@ Python (FastAPI e Jinja2), Supabase (PostgreSQL, login e Row Level Security), Ve
 | `main.py` | Rotas do painel e do cartão |
 | `banco.py` | Conversa com o Supabase |
 | `marca.py` | Cores com contraste e validação do logo |
+| `mensagens.py` | Textos do WhatsApp |
 | `templates/` | Telas em HTML |
 | `supabase/` | Tabelas, permissões, funções e convites |
 | `tests/` | Testes das rotas |

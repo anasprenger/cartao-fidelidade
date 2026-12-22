@@ -6,7 +6,7 @@
 {% include "_cartela.html" %}
 <div class="acoes" style="margin:0 0 16px">
   {% if carimbos >= m.total %}<form style="flex:1" method="post" action="/clientes/{{ id }}/desconto"><input type="hidden" name="ficha" value="1"><button class="forte cheio" style="margin:0">Usar prêmio</button></form>
-  {% else %}<form style="flex:1" method="post" action="/clientes/{{ id }}/carimbar"><input type="hidden" name="ficha" value="1"><button class="forte cheio" style="margin:0">Carimbar</button></form>{% endif %}
+  {% else %}<form style="flex:1" method="post" action="/clientes/{{ id }}/carimbar"><input type="hidden" name="chave" value="{{ nova_chave() }}"><input type="hidden" name="ficha" value="1"><button class="forte cheio" style="margin:0">Carimbar</button></form>{% endif %}
   <a class="botao" style="flex:1;min-height:54px" href="{{ enviar }}" target="_blank" rel="noopener">Enviar cartão</a>
 </div>
 <section>

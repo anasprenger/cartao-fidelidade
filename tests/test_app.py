@@ -1,6 +1,7 @@
 """Testes das rotas com um Supabase de mentira, sem internet."""
 import base64
 import json
+import re
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -13,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import banco
 import main
 import marca
+import mensagens
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nteste").decode()
 EMPRESA = {"nome": "Café <Bom>", "contato": "5551911112222", "endereco": "Rua A, 1", "cor": "#ffe08a",
@@ -108,7 +110,8 @@ def test_painel_e_acoes(web, pedidos):
     assert "Prêmio liberado" in web.get("/clientes").text
     assert "https%3A//teste/cartao/abc" in web.get(f"/clientes/{ID}").text
     web.post("/clientes", data={"nome": " Bia ", "telefone": "(51) 98888-7777"})
-    assert json.loads(pedidos[-1].content) == {"nome": "Bia", "telefone": "5551988887777"}
+    corpo = json.loads(pedidos[-1].content)
+    assert corpo.pop("id") and corpo == {"nome": "Bia", "telefone": "5551988887777"}
     assert "Confira" in web.post("/clientes", data={"nome": "Bia", "telefone": "123"}).headers["location"]
     amanha = (main.agora() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
     r = web.post("/agenda", data={"cliente_id": ID, "horario": amanha})
@@ -254,10 +257,35 @@ def test_procedimentos(web, pedidos):
     html = web.get("/procedimentos").text
     assert "R$ 45,50" in html and "não dá carimbo" in html
     web.post("/procedimentos", data={"nome": "Gel", "minutos": "90", "preco": "R$ 1.200,50", "carimbo": "1"})
-    assert json.loads(pedidos[-1].content) == {"nome": "Gel", "minutos": 90, "da_carimbo": True, "preco_centavos": 120050}
+    corpo = json.loads(pedidos[-1].content)
+    assert corpo.pop("id") and corpo == {"nome": "Gel", "minutos": 90, "da_carimbo": True, "preco_centavos": 120050}
     web.post(f"/procedimentos/{ID}/editar", data={"nome": "Gel", "minutos": "90"})
     assert json.loads(pedidos[-1].content)["preco_centavos"] is None and pedidos[-1].method == "PATCH"
     antes = len(pedidos)
     for ruim in ({"preco": "abc"}, {"minutos": "2"}, {"nome": ""}):
         assert "aviso=" in web.post("/procedimentos", data={"nome": "Gel", "minutos": "90", **ruim}).headers["location"]
     assert len(pedidos) == antes
+
+
+def test_toque_duplo_usa_a_mesma_chave(web, pedidos):
+    web.cookies.set("acesso", "ok")
+    html = web.get("/clientes").text
+    chaves = re.findall(r'name="chave" value="([0-9a-f-]{36})"', html)
+    assert chaves and len(set(chaves)) == len(chaves)
+    for _ in range(2):
+        web.post("/clientes", data={"nome": "Bia", "chave": chaves[0]})
+    assert [json.loads(p.content)["id"] for p in pedidos[-2:]] == [chaves[0]] * 2
+    web.post(f"/clientes/{ID}/carimbar", data={"chave": chaves[0]})
+    assert json.loads(pedidos[-1].content)["p_chave"] == chaves[0]
+
+
+def test_mensagens(web, pedidos):
+    assert web.get("/mensagens").headers["location"] == "/entrar"
+    e = {"nome": "Loja", "msg_cartao": "Olha, {cliente}! {xis}", "msg_lembrete": ""}
+    assert mensagens.preencher(e, "msg_cartao", cliente="{link}", link="L") == "Olha, {link}! {xis} L"
+    assert "dia 02/01 às 14:00. Loja" in mensagens.preencher(e, "msg_lembrete", cliente="A", data="02/01", hora="14:00")
+    web.cookies.set("acesso", "ok")
+    assert "Lembrete de horário" in web.get("/mensagens").text
+    r = web.post("/mensagens", data={"msg_cartao": mensagens.PADRAO["msg_cartao"], "msg_lembrete": " Oi\r\n{hora} "})
+    assert "salvas" in r.headers["location"] and pedidos[-1].method == "PATCH"
+    assert json.loads(pedidos[-1].content) == {"msg_cartao": "", "msg_lembrete": "Oi\n{hora}"}

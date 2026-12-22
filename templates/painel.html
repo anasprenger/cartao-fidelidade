@@ -17,6 +17,7 @@
   <a class="bloco toque largo" style="background:var(--tinta);color:#fff" href="/agenda"><span class="linha">{{ icone.agenda() }}{{ icone.seta() }}</span><span><b>{{ hoje }}</b>{{ "agendamento" if hoje == 1 else "agendamentos" }} para hoje</span></a>
   <a class="bloco toque" style="background:var(--suave)" href="/clientes"><span class="linha">{{ icone.clientes() }}{{ icone.seta() }}</span><span><b>{{ clientes }}</b>{{ "cliente" if clientes == 1 else "clientes" }}</span></a>
   <a class="bloco toque" href="/procedimentos"><span class="linha">{{ icone.procedimentos() }}{{ icone.seta() }}</span><span><b>{{ procedimentos }}</b>{{ "procedimento" if procedimentos == 1 else "procedimentos" }}</span></a>
+  <a class="bloco toque largo" style="min-height:0" href="/mensagens"><span class="linha"><span class="topo" style="gap:10px">{{ icone.conversa() }}<strong>Mensagens do WhatsApp</strong></span>{{ icone.seta() }}</span></a>
 </div>
 {% if premios %}<div class="aviso">{{ premios }} {{ "cliente está" if premios == 1 else "clientes estão" }} com prêmio liberado</div>{% endif %}
 <h2>Próximos horários</h2>

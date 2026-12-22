@@ -143,17 +143,35 @@ def painel(request: Request, aviso: str = "", b: Banco = Depends(logada)):
         "studio": STUDIO, "aviso": aviso[:120], "agenda": agenda, "clientes": clientes, "total": TOTAL})
 
 
-@app.post("/clientes")
-def nova_cliente(nome: str = Form(""), telefone: str = Form(""), b: Banco = Depends(logada)):
+def conferir_cliente(nome: str, telefone: str) -> tuple[dict, str]:
+    """Limpa os dados digitados. Devolve (dados, erro)."""
     nome, numero = nome.strip()[:60], re.sub(r"[^0-9]", "", telefone)
     if not nome:
-        return voltar("Escreva o nome da cliente.")
+        return {}, "Escreva o nome da cliente."
     if len(numero) in (10, 11):
         numero = "55" + numero
     if numero and len(numero) not in (12, 13):
-        return voltar("Confira o WhatsApp: use DDD e número.")
-    b.inserir("clientes", {"nome": nome, "telefone": numero})
-    return voltar(f"Cadastro feito: {nome}.")
+        return {}, "Confira o WhatsApp: use DDD e número."
+    return {"nome": nome, "telefone": numero}, ""
+
+
+@app.post("/clientes")
+def nova_cliente(nome: str = Form(""), telefone: str = Form(""), b: Banco = Depends(logada)):
+    dados, erro = conferir_cliente(nome, telefone)
+    if erro:
+        return voltar(erro)
+    b.inserir("clientes", dados)
+    return voltar(f"Cadastro feito: {dados['nome']}.")
+
+
+@app.post("/clientes/{cliente_id}/editar")
+def editar_cliente(cliente_id: UUID, nome: str = Form(""), telefone: str = Form(""),
+                   b: Banco = Depends(logada)):
+    dados, erro = conferir_cliente(nome, telefone)
+    if erro:
+        return voltar(erro)
+    b.atualizar("clientes", dados, id=f"eq.{cliente_id}")
+    return voltar(f"Dados atualizados: {dados['nome']}.")
 
 
 @app.post("/clientes/{cliente_id}/carimbar")

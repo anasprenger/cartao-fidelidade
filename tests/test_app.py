@@ -102,3 +102,16 @@ def test_convite(web):
     assert "usado ou venceu" in web.post("/convite/ruim", data=dados).text
     r = web.post("/convite/bom", data=dados)
     assert r.headers["location"] == "/" and "acesso=novo" in r.headers["set-cookie"]
+
+
+def test_editar_cliente(web, pedidos):
+    assert web.post(f"/clientes/{ID}/editar", data={"nome": "X"}).headers["location"] == "/entrar"
+    web.cookies.set("acesso", "ok")
+    assert "Editar dados" in web.get("/").text
+    r = web.post(f"/clientes/{ID}/editar", data={"nome": "Ana", "telefone": "51 97777-6666"})
+    assert "atualizados" in r.headers["location"]
+    assert pedidos[-1].method == "PATCH" and pedidos[-1].url.params["id"] == f"eq.{ID}"
+    assert json.loads(pedidos[-1].content) == {"nome": "Ana", "telefone": "5551977776666"}
+    antes = len(pedidos)
+    assert "Confira" in web.post(f"/clientes/{ID}/editar", data={"nome": "Ana", "telefone": "12"}).headers["location"]
+    assert len(pedidos) == antes

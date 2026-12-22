@@ -49,6 +49,9 @@ class Banco:
         r.raise_for_status()
         return True
 
+    def atualizar(self, tabela: str, dados: dict, **filtros) -> None:
+        self._pedir("PATCH", tabela, params=filtros, json=dados).raise_for_status()
+
     def apagar(self, tabela: str, **filtros) -> None:
         self._pedir("DELETE", tabela, params=filtros).raise_for_status()
 

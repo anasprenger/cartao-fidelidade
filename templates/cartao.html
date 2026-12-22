@@ -6,31 +6,39 @@
 {% if m.logo_url %}<link rel="apple-touch-icon" href="{{ m.logo_url }}"><link rel="icon" href="{{ m.logo_url }}">{% endif %}{% endblock %}
 {% block titulo %}Cartão de {{ nome }}{% endblock %}
 {% block corpo %}
+{% if voltar %}<p style="margin:0 0 12px"><a href="{{ voltar }}">Voltar para meus cartões</a></p>{% endif %}
 {% include "_cartela.html" %}
 {% if m.contato or m.endereco %}<section>
   {% if m.endereco %}<p style="margin:0">{{ m.endereco }}</p>{% endif %}
   {% if m.contato %}<div class="acoes"><a class="botao" href="https://wa.me/{{ m.contato }}" rel="noopener">Falar no WhatsApp</a></div>{% endif %}
 </section>{% endif %}
-<div id="dica" hidden>
-  <p class="fino" id="passos"></p>
-  <button type="button" id="feito">Já adicionei</button>
+{% if not voltar %}
+<div id="guardado" {% if automatico or not tem_carteira %}hidden{% endif %}>
+  <a class="botao forte cheio" style="margin-top:0" href="/carteira">Ver todos os meus cartões</a>
 </div>
+{% if not automatico %}<button type="button" id="guardar" class="cheio">Guardar na minha carteira</button>{% endif %}
+<p class="fino" id="recado" role="status"></p>
 <script>
-// O recado some quando o cartão abre pela Tela de Início ou depois de "Já adicionei".
+// Guarda o cartão na carteira deste celular, uma vez por visita.
 (function () {
-  var dica = document.getElementById("dica"), feito = false;
-  var instalado = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-  try { feito = localStorage.getItem("dica-feita") === "1"; } catch (e) {}
-  if (instalado || feito) return;
-  document.getElementById("passos").textContent = "Para ter o cartão sempre à mão, " +
-    (/Android/.test(navigator.userAgent)
-      ? "abra o menu do navegador e toque em Adicionar à tela inicial."
-      : "toque em Compartilhar e depois em Adicionar à Tela de Início.");
-  dica.hidden = false;
-  document.getElementById("feito").onclick = function () {
-    dica.hidden = true;
-    try { localStorage.setItem("dica-feita", "1"); } catch (e) {}
-  };
+  var codigo = {{ codigo|tojson }}, botao = document.getElementById("guardar"), recado = document.getElementById("recado"), ja = false;
+  function pronto(texto) {
+    document.getElementById("guardado").hidden = false;
+    if (botao) botao.hidden = true;
+    recado.textContent = texto;
+  }
+  function guardar() {
+    fetch("/cartao/" + encodeURIComponent(codigo) + "/guardar", {method: "POST"}).then(function (r) {
+      if (!r.ok) throw 0;
+      try { sessionStorage.setItem("guardado-" + codigo, "1"); } catch (e) {}
+      pronto("Cartão guardado na carteira deste celular.");
+    }).catch(function () { recado.textContent = "Não consegui guardar na carteira agora. O cartão continua valendo por este link."; });
+  }
+  try { ja = sessionStorage.getItem("guardado-" + codigo) === "1"; } catch (e) {}
+  if (ja) pronto("Cartão guardado na carteira deste celular.");
+  else if (botao) botao.onclick = guardar;
+  else guardar();
 })();
 </script>
+{% endif %}
 {% endblock %}

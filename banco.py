@@ -66,4 +66,4 @@ class Banco:
     def funcao(self, nome: str, **dados):
         r = self._pedir("POST", f"rpc/{nome}", json=dados)
         r.raise_for_status()
-        return r.json()
+        return r.json() if r.content else None

@@ -42,6 +42,16 @@ def pedidos(monkeypatch):
             return httpx.Response(200, json=[] if r.headers["authorization"] == "Bearer nova" else [EMPRESA])
         if caminho.endswith("/atender"):
             return httpx.Response(200, json="cheia")
+        if caminho.endswith("guardar_cartao"):
+            return httpx.Response(200, json=(corpo["p_carteira"] or "w1") if corpo["p_cartao"] == "abc" else None)
+        if caminho.endswith("ver_carteira"):
+            outro = {"codigo": "def", "nome": "Ana", "carimbos": 9, "empresa": None}
+            return httpx.Response(200, json=[{"codigo": "abc", "nome": "Ana", "carimbos": 3, "empresa": EMPRESA}, outro]
+                                  if corpo["p_carteira"] == "w1" else [])
+        if caminho.endswith("juntar_carteiras"):
+            return httpx.Response(200, json=corpo["p_para"] == "w1")
+        if caminho.endswith("tirar_cartao"):
+            return httpx.Response(204)
         if "/rpc/" in caminho:
             return httpx.Response(200, json=True)
         if r.method == "POST":
@@ -141,7 +151,7 @@ def test_ficha_fica_dentro_do_painel(web):
 
 def test_cartao_da_cliente_nao_leva_ao_painel(web):
     html = web.get("/cartao/abc").text
-    assert "/entrar" not in html and "/clientes" not in html and "Já adicionei" in html
+    assert "/entrar" not in html and "/clientes" not in html
 
 
 def test_pagina_inicial_e_cadastro(web, pedidos):
@@ -185,3 +195,37 @@ def test_contraste_das_cores():
     assert marca.texto_sobre("#ffe08a") == "#1d1a1b" and marca.texto_sobre("#8c2f4f") == "#ffffff"
     for cor in ("#ffffff", "#ffe08a", "#00ff00", "#8c2f4f", "#000000"):
         assert marca._contraste_branco(marca._rgb(marca.escurecer(cor))) >= 5.2
+
+
+def test_guardar_cartao_sem_login(web):
+    assert "else guardar()" in web.get("/cartao/abc").text
+    r = web.post("/cartao/abc/guardar")
+    assert "carteira=w1" in r.headers["set-cookie"] and "HttpOnly" in r.headers["set-cookie"]
+    assert web.post("/cartao/xyz/guardar").status_code == 404
+    assert web.get("/carteira").headers["location"] == "/carteira/w1"
+
+
+def test_profissional_nao_guarda_sem_querer(web):
+    web.cookies.set("acesso", "ok")
+    assert 'id="guardar"' in web.get("/cartao/abc").text
+
+
+def test_carteira_mostra_premio_primeiro_e_marcas(web):
+    html = web.get("/carteira/w1").text
+    assert html.index("Prêmio liberado") < html.index("3 de 8 carimbos")
+    assert "background:#ffe08a;color:#1d1a1b" in html and "Usar neste celular" in html
+    assert "Voltar para meus cartões" in web.get("/carteira/w1/abc").text
+    assert "Nenhum cartão" in web.get("/carteira/errada").text
+
+
+def test_carteira_so_troca_com_pedido_do_proprio_site(web, pedidos):
+    assert "set-cookie" not in web.get("/carteira/w1").headers
+    antes = len(pedidos)
+    fora = {"sec-fetch-site": "cross-site"}
+    for rota in ("/carteira/w1/usar", "/carteira/w1/tirar", "/cartao/abc/guardar"):
+        assert web.post(rota, headers=fora).status_code == 403
+    assert len(pedidos) == antes
+    assert "carteira=w1" in web.post("/carteira/w1/usar").headers["set-cookie"]
+    assert web.post("/carteira/errada/usar").status_code == 404
+    assert web.post("/carteira/w1/tirar", data={"codigo": "abc"}).status_code == 303
+    assert web.get("/icone-carteira.png").headers["content-type"] == "image/png"

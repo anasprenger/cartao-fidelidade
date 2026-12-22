@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 import banco
@@ -203,7 +203,8 @@ def salvar_empresa(nome: str = Form(""), contato: str = Form(""), endereco: str 
 @app.get("/")
 def inicio(request: Request, aviso: str = ""):
     if not (request.cookies.get("acesso") or request.cookies.get("renovar")):
-        return telas.TemplateResponse(request, "inicio.html", {"m": marca.montar(None)})
+        return telas.TemplateResponse(request, "inicio.html", {
+            "m": marca.montar(None), "tem_carteira": bool(request.cookies.get("carteira"))})
     return painel(request, aviso, logada(request))
 
 
@@ -330,7 +331,10 @@ def cartao(request: Request, codigo: str):
     m = marca.montar(c["empresa"])
     if m["logo"]:
         m["logo_url"] = f"/icone/{quote(codigo, safe='')}?v={m['versao']}"
-    return telas.TemplateResponse(request, "cartao.html", {"m": m, "nome": c["nome"], "carimbos": c["carimbos"]})
+    return telas.TemplateResponse(request, "cartao.html", {"m": m, "nome": c["nome"], "carimbos": c["carimbos"],
+        "codigo": codigo, "voltar": "", "tem_carteira": bool(request.cookies.get("carteira")),
+        # A profissional abre links de clientes: para ela, guardar é só pelo botão.
+        "automatico": not (request.cookies.get("acesso") or request.cookies.get("renovar"))})
 
 
 @app.get("/icone/{codigo}")
@@ -341,3 +345,76 @@ def icone(codigo: str):
         raise HTTPException(404, "Sem logo.")
     return Response(dados, media_type=marca.tipo_imagem(dados),
                     headers={"Cache-Control": "private, max-age=86400"})
+
+
+# Carteira da cliente: sem login. O código secreto fica em um cookie do navegador e no
+# endereço da carteira, que é o que o ícone da Tela de Início abre.
+
+def exigir_mesmo_site(request: Request):
+    """Impede que outro site troque ou altere a carteira do aparelho."""
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(403, "Pedido recusado.")
+
+
+def lembrar_carteira(resposta, codigo: str):
+    resposta.set_cookie("carteira", codigo, max_age=400 * 24 * 3600, httponly=True, secure=True, samesite="lax")
+    return resposta
+
+
+@app.post("/cartao/{codigo}/guardar", dependencies=[Depends(exigir_mesmo_site)])
+def guardar(request: Request, codigo: str):
+    carteira = Banco().funcao("guardar_cartao", p_cartao=codigo, p_carteira=request.cookies.get("carteira", ""))
+    if not carteira:
+        raise HTTPException(404, "Cartão não encontrado.")
+    return lembrar_carteira(JSONResponse({"ok": True}), carteira)
+
+
+@app.get("/carteira")
+def minha_carteira(request: Request):
+    codigo = request.cookies.get("carteira")
+    return RedirectResponse(f"/carteira/{quote(codigo, safe='')}" if codigo else "/", 303)
+
+
+@app.get("/carteira/{carteira}")
+def ver_carteira(request: Request, carteira: str):
+    cartoes = Banco().funcao("ver_carteira", p_carteira=carteira)
+    for c in cartoes:
+        c["m"] = marca.montar(c["empresa"])
+        c["falta"] = max(c["m"]["total"] - c["carimbos"], 0)
+    cartoes.sort(key=lambda c: c["falta"] > 0)  # prêmios liberados primeiro
+    endereco = f"https://{request.url.netloc}/carteira/{quote(carteira, safe='')}"
+    return telas.TemplateResponse(request, "carteira.html", {
+        "m": marca.montar(None), "cartoes": cartoes, "carteira": carteira,
+        "deste_aparelho": request.cookies.get("carteira") == carteira,
+        "copia": "https://wa.me/?text=" + quote(f"Minha carteira de cartões fidelidade: {endereco}")})
+
+
+@app.get("/carteira/{carteira}/{codigo}")
+def cartao_da_carteira(request: Request, carteira: str, codigo: str):
+    c = buscar_cartao(codigo)
+    m = marca.montar(c["empresa"])
+    if m["logo"]:
+        m["logo_url"] = f"/icone/{quote(codigo, safe='')}?v={m['versao']}"
+    return telas.TemplateResponse(request, "cartao.html", {
+        "m": m, "nome": c["nome"], "carimbos": c["carimbos"], "codigo": codigo,
+        "voltar": f"/carteira/{quote(carteira, safe='')}"})
+
+
+@app.post("/carteira/{carteira}/usar", dependencies=[Depends(exigir_mesmo_site)])
+def usar_carteira(request: Request, carteira: str):
+    ok = Banco().funcao("juntar_carteiras", p_de=request.cookies.get("carteira", ""), p_para=carteira)
+    if not ok:
+        raise HTTPException(404, "Carteira não encontrada.")
+    return lembrar_carteira(RedirectResponse(f"/carteira/{quote(carteira, safe='')}", 303), carteira)
+
+
+@app.post("/carteira/{carteira}/tirar", dependencies=[Depends(exigir_mesmo_site)])
+def tirar(carteira: str, codigo: str = Form("")):
+    Banco().funcao("tirar_cartao", p_carteira=carteira, p_cartao=codigo)
+    return RedirectResponse(f"/carteira/{quote(carteira, safe='')}", 303)
+
+
+@app.get("/icone-carteira.png")
+def icone_carteira():
+    return FileResponse(Path(__file__).parent / "templates" / "carteira.png",
+                        headers={"Cache-Control": "public, max-age=86400"})

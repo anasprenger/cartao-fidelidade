@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>{{ studio }}</h1>
+{% if aviso %}<div class="aviso" role="alert">{{ aviso }}</div>{% endif %}
+<section>
+<h2>{{ "Criar acesso ao painel" if criar else "Entrar no painel" }}</h2>
+<form method="post" action="{{ '/criar' if criar else '/entrar' }}">
+  <label for="e">E-mail</label><input id="e" type="email" name="email" autocomplete="email" required>
+  <label for="s">Senha</label><input id="s" type="password" name="senha" autocomplete="{{ 'new-password' if criar else 'current-password' }}" {% if criar %}minlength="8"{% endif %} required>
+  <button class="forte cheio">{{ "Criar acesso" if criar else "Entrar" }}</button>
+</form></section>
+{% if criar %}<a href="/entrar">Já tenho acesso</a>{% else %}<a href="/criar">Criar acesso</a>{% endif %}
+{% endblock %}

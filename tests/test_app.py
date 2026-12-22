@@ -1,0 +1,94 @@
+"""Testes das rotas com um Supabase de mentira, sem internet."""
+import json
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+import banco
+import main
+
+ID = "11111111-1111-4111-8111-111111111111"
+
+
+@pytest.fixture
+def pedidos(monkeypatch):
+    lista = []
+
+    def responder(r: httpx.Request):
+        lista.append(r)
+        corpo = json.loads(r.content) if r.content else {}
+        caminho = r.url.path
+        if caminho == "/auth/v1/token":
+            if corpo.get("password") == "certa123" or corpo.get("refresh_token") == "r1":
+                return httpx.Response(200, json={"access_token": "novo", "refresh_token": "r2", "expires_in": 3600})
+            return httpx.Response(400, json={"error_code": "invalid_credentials"})
+        if caminho.endswith("cartao_publico"):
+            return httpx.Response(200, json=[{"nome": "<b>Ana</b>", "carimbos": 7}] if corpo["p_codigo"] == "abc" else [])
+        if r.headers.get("authorization") == "Bearer vencido":
+            return httpx.Response(401, json={})
+        if caminho.endswith("/atender"):
+            return httpx.Response(200, json="cheia")
+        if r.method == "POST":
+            return httpx.Response(409 if "horario" in corpo else 201, json=None)
+        if caminho.endswith("/clientes"):
+            return httpx.Response(200, json=[{"id": ID, "nome": "Ana", "telefone": "5551999999999", "codigo": "abc", "carimbos": 8}])
+        return httpx.Response(200, json=[{"id": ID, "horario": "2030-01-02T14:00:00", "atendido": False,
+                                          "clientes": {"nome": "Ana", "telefone": ""}}])
+
+    monkeypatch.setattr(banco, "http", httpx.Client(base_url="https://x", transport=httpx.MockTransport(responder)))
+    return lista
+
+
+@pytest.fixture
+def web(pedidos):
+    return TestClient(main.app, base_url="https://teste", follow_redirects=False)
+
+
+def test_painel_exige_login(web, pedidos):
+    for r in (web.get("/"), web.post("/clientes", data={"nome": "X"}), web.post(f"/clientes/{ID}/excluir")):
+        assert r.status_code == 303 and r.headers["location"] == "/entrar"
+    assert pedidos == []
+
+
+def test_login_guarda_cookies_protegidos(web):
+    assert web.post("/entrar", data={"email": "a@a.com", "senha": "errada"}).status_code == 401
+    r = web.post("/entrar", data={"email": "a@a.com", "senha": "certa123"})
+    assert r.headers["location"] == "/"
+    for c in r.headers.get_list("set-cookie"):
+        assert "HttpOnly" in c and "Secure" in c
+
+
+def test_renova_sessao_e_recusa_vencida(web):
+    web.cookies.set("renovar", "r1")
+    r = web.get("/")
+    assert r.status_code == 200 and "acesso=novo" in r.headers["set-cookie"]
+    web.cookies.clear()
+    web.cookies.set("acesso", "vencido")
+    assert web.get("/").headers["location"] == "/entrar"
+
+
+def test_painel_e_acoes(web, pedidos):
+    web.cookies.set("acesso", "ok")
+    html = web.get("/").text
+    assert "Usar desconto" in html and "02/01, 14:00" in html and "wa.me/5551999999999" in html
+    assert "https%3A//teste/cartao/abc" in html
+    web.post("/clientes", data={"nome": " Bia ", "telefone": "(51) 98888-7777"})
+    assert json.loads(pedidos[-1].content) == {"nome": "Bia", "telefone": "5551988887777"}
+    assert "Confira" in web.post("/clientes", data={"nome": "Bia", "telefone": "123"}).headers["location"]
+    amanha = (main.agora() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+    r = web.post("/agenda", data={"cliente_id": ID, "horario": amanha})
+    assert "existe" in r.headers["location"]
+    assert "passou" in web.post("/agenda", data={"cliente_id": ID, "horario": "2020-01-01T10:00"}).headers["location"]
+    assert "completa" in web.post(f"/agenda/{ID}/atendida").headers["location"]
+
+
+def test_cartao_publico(web, pedidos):
+    r = web.get("/cartao/abc")
+    assert "Falta 1 carimbo" in r.text and "<b>Ana" not in r.text
+    assert "authorization" not in pedidos[-1].headers
+    assert web.get("/cartao/outro").status_code == 404

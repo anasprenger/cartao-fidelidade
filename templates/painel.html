@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>{{ studio }}</h1>
+{% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
+<section>
+<h2>Agenda</h2>
+{% for a in agenda %}
+<div class="item">
+  <div class="linha"><strong>{{ a.nome }}</strong><span>{{ a.quando }}</span></div>
+  {% if a.atendido %}<div class="fino">Atendida</div>{% else %}
+  {% if a.perto %}<div class="fino">Nas próximas 24 horas</div>{% endif %}
+  <div class="acoes">
+    <form method="post" action="/agenda/{{ a.id }}/atendida"><button class="forte">Atendida</button></form>
+    <a class="botao" href="{{ a.lembrar }}" target="_blank" rel="noopener">Lembrar</a>
+    <form method="post" action="/agenda/{{ a.id }}/cancelar" onsubmit="return confirm('Cancelar este horário?')"><button>Cancelar</button></form>
+  </div>{% endif %}
+</div>
+{% else %}<p class="fino">Nenhum horário marcado.</p>{% endfor %}
+{% if clientes %}
+<form method="post" action="/agenda" class="item">
+  <label for="c">Cliente</label>
+  <select id="c" name="cliente_id" required><option value="">Escolha</option>{% for c in clientes %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
+  <label for="h">Dia e horário</label><input id="h" type="datetime-local" name="horario" required>
+  <button class="cheio">Marcar horário</button>
+</form>
+{% endif %}
+</section>
+<section>
+<h2>Clientes</h2>
+{% for c in clientes %}
+<div class="item">
+  <div class="linha"><strong>{{ c.nome }}</strong><span>{{ c.carimbos }} de {{ total }}</span></div>
+  <div class="acoes">
+    {% if c.carimbos >= total %}<form method="post" action="/clientes/{{ c.id }}/desconto"><button class="forte">Usar desconto</button></form>
+    {% else %}<form method="post" action="/clientes/{{ c.id }}/carimbar"><button>Carimbar</button></form>{% endif %}
+    <a class="botao" href="{{ c.enviar }}" target="_blank" rel="noopener">Enviar</a>
+    <a class="botao" href="/cartao/{{ c.codigo }}" target="_blank">Ver cartão</a>
+    <form method="post" action="/clientes/{{ c.id }}/excluir" onsubmit="return confirm('Excluir esta cliente, com carimbos e horários?')"><button>Excluir</button></form>
+  </div>
+</div>
+{% else %}<p class="fino">Cadastre a primeira cliente aqui embaixo.</p>{% endfor %}
+<form method="post" action="/clientes" class="item">
+  <label for="n">Nome</label><input id="n" name="nome" maxlength="60" required>
+  <label for="t">WhatsApp com DDD (opcional)</label><input id="t" name="telefone" type="tel" placeholder="51 99999-9999">
+  <button class="cheio">Cadastrar cliente</button>
+</form>
+</section>
+<form method="post" action="/sair"><button>Sair</button></form>
+{% endblock %}

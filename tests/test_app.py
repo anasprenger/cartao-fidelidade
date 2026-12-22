@@ -27,6 +27,8 @@ def pedidos(monkeypatch):
             if corpo.get("password") == "certa123" or corpo.get("refresh_token") == "r1":
                 return httpx.Response(200, json={"access_token": "novo", "refresh_token": "r2", "expires_in": 3600})
             return httpx.Response(400, json={"error_code": "invalid_credentials"})
+        if caminho.endswith("aceitar_convite"):
+            return httpx.Response(200, json="ok" if corpo["p_codigo"] == "bom" else "convite")
         if caminho.endswith("cartao_publico"):
             return httpx.Response(200, json=[{"nome": "<b>Ana</b>", "carimbos": 7}] if corpo["p_codigo"] == "abc" else [])
         if r.headers.get("authorization") == "Bearer vencido":
@@ -92,3 +94,11 @@ def test_cartao_publico(web, pedidos):
     assert "Falta 1 carimbo" in r.text and "<b>Ana" not in r.text
     assert "authorization" not in pedidos[-1].headers
     assert web.get("/cartao/outro").status_code == 404
+
+
+def test_convite(web):
+    dados = {"email": "ana@teste.com", "senha": "certa123"}
+    assert web.get("/convite/bom").status_code == 200
+    assert "usado ou venceu" in web.post("/convite/ruim", data=dados).text
+    r = web.post("/convite/bom", data=dados)
+    assert r.headers["location"] == "/" and "acesso=novo" in r.headers["set-cookie"]

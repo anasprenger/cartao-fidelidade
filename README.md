@@ -2,6 +2,7 @@
 
 Sistema para uma manicure trocar o cartãozinho de papel por um cartão digital, com agenda no mesmo painel.
 
+- **Acesso por convite:** link de uso único, válido por 7 dias.
 - **Painel com login:** clientes, carimbos, desconto e agenda.
 - **Cartão da cliente:** uma página própria, aberta por um link enviado pelo WhatsApp.
 - **Lembrete:** abre o WhatsApp com a mensagem pronta. Nada é enviado sozinho.
@@ -17,7 +18,7 @@ Python (FastAPI e Jinja2), Supabase (PostgreSQL, login e Row Level Security), Ve
 | `main.py` | Rotas do painel e do cartão |
 | `banco.py` | Conversa com o Supabase |
 | `templates/` | Telas em HTML |
-| `supabase/001_tabelas.sql` | Tabelas, permissões e funções |
+| `supabase/` | Tabelas, permissões, funções e convites |
 | `tests/` | Testes das rotas |
 
 ## Segurança

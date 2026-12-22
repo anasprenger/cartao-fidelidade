@@ -92,32 +92,26 @@ def ver_entrar(request: Request):
 def entrar(request: Request, email: str = Form(""), senha: str = Form("")):
     r = banco.autenticar("token?grant_type=password", {"email": email.strip(), "password": senha})
     if r.status_code != 200:
-        if r.json().get("error_code") == "email_not_confirmed":
-            return tela_login(request, aviso="Falta confirmar o e-mail. Veja sua caixa de entrada.", status=401)
         return tela_login(request, aviso="E-mail ou senha incorretos.", status=401)
     request.state.login = r.json()
     return voltar()
 
 
-@app.get("/criar")
-def ver_criar(request: Request):
+@app.get("/convite/{codigo}")
+def ver_convite(request: Request, codigo: str):
     return tela_login(request, criar=True)
 
 
-@app.post("/criar")
-def criar(request: Request, email: str = Form(""), senha: str = Form("")):
-    if len(senha) < 8:
-        return tela_login(request, True, "Use uma senha com 8 caracteres ou mais.", 400)
-    r = banco.autenticar("signup", {"email": email.strip(), "password": senha})
-    if r.status_code == 429:
-        return tela_login(request, True, "Muitas tentativas. Espere um pouco e tente de novo.", 429)
-    if r.status_code >= 400:
-        return tela_login(request, True, "Não deu para criar o acesso. Confira o e-mail e a senha.", 400)
-    if r.json().get("access_token"):
-        request.state.login = r.json()
-        return voltar()
-    return tela_login(request, aviso="Enviamos um e-mail de confirmação. Toque no link dele e "
-                      "depois volte aqui para entrar, mesmo que a página do link dê erro.")
+@app.post("/convite/{codigo}")
+def aceitar_convite(request: Request, codigo: str, email: str = Form(""), senha: str = Form("")):
+    """Cria o acesso com um convite de uso único e já entra no painel."""
+    resultado = Banco().funcao("aceitar_convite", p_codigo=codigo, p_email=email, p_senha=senha)
+    if resultado != "ok":
+        return tela_login(request, True, {
+            "dados": "Confira o e-mail e use uma senha de 8 a 72 caracteres.",
+            "email": "Esse e-mail já tem acesso. Use outro ou entre com ele.",
+        }.get(resultado, "Este convite já foi usado ou venceu."), 400)
+    return entrar(request, email, senha)
 
 
 @app.post("/sair")

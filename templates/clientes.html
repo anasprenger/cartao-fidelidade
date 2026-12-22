@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Clientes{% endblock %}
+{% block head %}<style>
+.pessoa{display:flex;align-items:center;gap:12px;padding:12px}
+.pessoa a{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-decoration:none;line-height:1.3;overflow-wrap:anywhere}
+.letra{width:54px;height:54px;font-size:22px;font-weight:700;background:var(--cor);color:var(--sobre);flex:none}
+</style>{% endblock %}
+{% block corpo %}
+<h1>Clientes</h1>
+{% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
+<details class="novo"{% if not clientes %} open{% endif %}><summary class="botao forte">{{ icone.mais() }} Nova cliente</summary>
+<section><form method="post" action="/clientes">
+  <label for="n">Nome</label><input id="n" name="nome" maxlength="60" autocomplete="off" required>
+  <label for="t">WhatsApp com DDD (opcional)</label><input id="t" name="telefone" type="tel" autocomplete="off" placeholder="51 99999-9999">
+  <button class="forte cheio">Cadastrar cliente</button>
+</form></section></details>
+{% for c in clientes %}<section class="pessoa">
+  <a href="/clientes/{{ c.id }}"><span class="letra onda" aria-hidden="true">{{ c.nome[0]|upper }}</span><span><strong>{{ c.nome }}</strong><br>{% if c.carimbos >= m.total %}Prêmio liberado{% else %}{{ c.carimbos }} de {{ m.total }} carimbos{% endif %}</span></a>
+  {% if c.carimbos >= m.total %}<a class="botao" style="flex:none;background:var(--amarelo)" href="/clientes/{{ c.id }}">Ver</a>
+  {% else %}<form method="post" action="/clientes/{{ c.id }}/carimbar"><button>Carimbar</button></form>{% endif %}
+</section>{% endfor %}
+{% endblock %}

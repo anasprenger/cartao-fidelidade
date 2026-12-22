@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block titulo %}Minha empresa{% endblock %}
 {% block corpo %}
-{% if not nova %}<p style="margin:0 0 12px"><a href="/">Voltar ao painel</a></p>{% endif %}
+{% if not nova %}<p><a class="bola" href="/" aria-label="Voltar ao painel">{{ icone.volta() }}</a></p>{% endif %}
 <h1>{{ "Cadastre sua empresa" if nova else "Minha empresa" }}</h1>
 {% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
 <section class="cartao" id="previa" aria-label="Prévia do cartão">
-  <div style="display:flex;align-items:center;gap:12px"><img class="logo" id="pLogo" src="{{ m.logo_url }}" alt="" {% if not m.logo_url %}hidden{% endif %}>
+  <div class="topo"><img class="logo" id="pLogo" src="{{ m.logo_url }}" alt="" {% if not m.logo_url %}hidden{% endif %}>
   <span style="overflow-wrap:anywhere"><strong id="pNome">{{ "Sua empresa" if nova else m.nome }}</strong><br>Cartão fidelidade</span></div>
 </section>
 <form method="post" action="/empresa">
@@ -15,7 +15,7 @@
   <label for="arquivo">Símbolo ou logo</label><input id="arquivo" type="file" accept="image/*">
   <p class="fino" id="msg" role="status" style="margin:6px 0 0">As cores da imagem aparecem aqui para você escolher.</p>
   <div class="cores" id="cores"></div>
-  {% if m.logo %}<label><input type="checkbox" name="remover" value="1" style="width:20px;min-height:20px;vertical-align:middle"> Remover o logo atual</label>{% endif %}
+  {% if m.logo %}<label><input type="checkbox" name="remover" value="1"> Remover o logo atual</label>{% endif %}
   <label for="cor">Cor principal</label><input id="cor" type="color" name="cor" value="{{ m.cor }}">
   <input type="hidden" name="logo" id="logo">
 </section>
@@ -40,9 +40,9 @@
     return .2126 * v[0] + .7152 * v[1] + .0722 * v[2];
   }
   function pintar() {
-    var l = luz($("cor").value), claro = 1.05 / (l + .05) >= (l + .05) / (luz("#1d1a1b") + .05);
+    var l = luz($("cor").value), claro = 1.05 / (l + .05) >= (l + .05) / (luz("#16131c") + .05);
     $("previa").style.background = $("cor").value;
-    $("previa").style.color = claro ? "#ffffff" : "#1d1a1b";
+    $("previa").style.color = claro ? "#ffffff" : "#16131c";
   }
   $("cor").oninput = pintar;
   $("nome").oninput = function () { $("pNome").textContent = this.value || "Sua empresa"; };

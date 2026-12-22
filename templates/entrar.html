@@ -1,14 +1,15 @@
 {% extends "base.html" %}
+{% block head %}<style>body{background:var(--{{ "amarelo" if criar else "lilas" }})}.aviso{background:#fff}</style>{% endblock %}
 {% block corpo %}
-<h1>{{ m.nome }}</h1>
+<p><a class="bola" href="/" aria-label="Voltar ao início">{{ icone.volta() }}</a></p>
+<h1 style="font-size:46px;margin-top:34px">{{ "Crie seu acesso" if criar else "Que bom te ver de novo" }}</h1>
 {% if aviso %}<div class="aviso" role="alert">{{ aviso }}</div>{% endif %}
 <section>
-<h2>{{ "Criar acesso ao painel" if criar else "Entrar no painel" }}</h2>
-{% if criar %}<p class="fino">Invente um login só para este site. Nenhum e-mail é enviado.</p>{% endif %}
+{% if criar %}<p>Invente um login só para este site. Nenhum e-mail é enviado.</p>{% endif %}
 <form method="post" action="{{ '' if criar else '/entrar' }}">
   <label for="e">E-mail</label><input id="e" type="email" name="email" autocomplete="email" required>
   <label for="s">Senha</label><input id="s" type="password" name="senha" autocomplete="{{ 'new-password' if criar else 'current-password' }}" {% if criar %}minlength="8"{% endif %} required>
   <button class="forte cheio">{{ "Criar acesso" if criar else "Entrar" }}</button>
 </form></section>
-<a href="{{ '/entrar' if criar else '/cadastrar' }}">{{ "Já tenho acesso" if criar else "Cadastrar minha empresa" }}</a>
+<a class="liga" href="{{ '/entrar' if criar else '/cadastrar' }}">{{ "Já tenho acesso" if criar else "Cadastrar minha empresa" }}</a>
 {% endblock %}

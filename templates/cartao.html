@@ -6,7 +6,7 @@
 {% if m.logo_url %}<link rel="apple-touch-icon" href="{{ m.logo_url }}"><link rel="icon" href="{{ m.logo_url }}">{% endif %}{% endblock %}
 {% block titulo %}Cartão de {{ nome }}{% endblock %}
 {% block corpo %}
-{% if voltar %}<p style="margin:0 0 12px"><a href="{{ voltar }}">Voltar para meus cartões</a></p>{% endif %}
+{% if voltar %}<p><a class="botao" style="background:#fff" href="{{ voltar }}">{{ icone.volta() }} Meus cartões</a></p>{% endif %}
 {% include "_cartela.html" %}
 {% if m.contato or m.endereco %}<section>
   {% if m.endereco %}<p style="margin:0">{{ m.endereco }}</p>{% endif %}
@@ -17,7 +17,7 @@
   <a class="botao forte cheio" style="margin-top:0" href="/carteira">Ver todos os meus cartões</a>
 </div>
 {% if not automatico %}<button type="button" id="guardar" class="cheio">Guardar na minha carteira</button>{% endif %}
-<p class="fino" id="recado" role="status"></p>
+<p class="fino" style="margin-top:12px" id="recado" role="status"></p>
 <script>
 // Guarda o cartão na carteira deste celular, uma vez por visita.
 (function () {

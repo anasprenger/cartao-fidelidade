@@ -3,6 +3,7 @@
 Sistema para pequenos negócios trocarem o cartãozinho de papel por um cartão digital com a própria marca, com agenda no mesmo painel.
 
 - **Marca da empresa:** nome, logo, cor extraída da imagem, tamanho da cartela e prêmio.
+- **Procedimentos:** duração, preço e se dá carimbo ou não.
 - **Acesso por convite:** link de uso único, válido por 7 dias.
 - **Painel com login:** clientes, carimbos, prêmio e agenda.
 - **Cartão da cliente:** uma página própria, aberta por um link enviado pelo WhatsApp.

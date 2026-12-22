@@ -5,9 +5,10 @@
 <meta name="apple-mobile-web-app-title" content="Meus cartões">
 <link rel="apple-touch-icon" href="/icone-carteira.png"><link rel="icon" href="/icone-carteira.png">
 <style>
-.vale{display:block;border-radius:22px;padding:18px 20px;margin-bottom:14px;text-decoration:none}
+body{background:var(--lilas)}.aviso .cheio{background:#fff}h1{font-size:46px}
+.vale{display:block;border-radius:30px;padding:20px;margin-bottom:12px;text-decoration:none}
 .vale .topo{margin-bottom:12px}.vale .topo span{flex:1;overflow-wrap:anywhere}
-.barra{height:10px;border-radius:9px;border:1px solid currentColor;overflow:hidden;margin-bottom:8px}
+.barra{height:14px;border-radius:9px;border:1px solid currentColor;overflow:hidden;margin-bottom:8px}
 .barra i{display:block;height:100%;background:currentColor}
 </style>{% endblock %}
 {% block titulo %}Meus cartões{% endblock %}
@@ -26,11 +27,11 @@
 {% else %}<p>Nenhum cartão por aqui. Abra o link que a loja enviou no WhatsApp, e ele aparece nesta tela.</p>{% endfor %}
 <div id="dica" class="aviso" hidden><span id="passos"></span><button type="button" id="feito" class="cheio">Já adicionei</button></div>
 {% if cartoes %}
-<a class="botao cheio" href="{{ copia }}" target="_blank" rel="noopener">Salvar cópia no meu WhatsApp</a>
-<p class="fino">Mande para você mesma. Se trocar de celular, esse link traz seus cartões de volta. Não repasse: quem tiver o link vê a sua carteira.</p>
-<details><summary>Tirar um cartão</summary>
+<section><a class="botao cheio" style="margin-top:0" href="{{ copia }}" target="_blank" rel="noopener">Salvar cópia no meu WhatsApp</a>
+<p style="margin:14px 0 0">Mande para você mesma. Se trocar de celular, esse link traz seus cartões de volta. Não repasse: quem tiver o link vê a sua carteira.</p>
+<details><summary class="liga">Tirar um cartão</summary>
 {% for c in cartoes %}<form class="item linha" method="post" action="/carteira/{{ carteira|urlencode }}/tirar" onsubmit="return confirm('Tirar este cartão da carteira? Seus carimbos continuam na loja.')"><span>{{ c.m.nome }}</span><input type="hidden" name="codigo" value="{{ c.codigo }}"><button>Tirar</button></form>{% endfor %}
-</details>
+</details></section>
 {% endif %}
 <script>
 // O recado some quando a carteira abre pela Tela de Início ou depois de "Já adicionei".

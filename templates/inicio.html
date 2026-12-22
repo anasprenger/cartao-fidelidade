@@ -1,8 +1,41 @@
 {% extends "base.html" %}
+{% block head %}<style>
+body{background:#fff}main{padding-top:0}
+.capa{margin:0 -18px;padding:calc(26px + env(safe-area-inset-top)) 22px 30px;background:var(--lilas);border-radius:0 0 40px 40px;overflow:hidden}
+.capa h1{font-size:clamp(42px,12.500vw,56px);margin:26px 0 14px}
+.pilha{position:relative;height:290px;margin:26px 0 20px}
+.pilha div{position:absolute;border-radius:28px;padding:18px 20px;width:74%;height:132px;font-size:19px;font-weight:700;line-height:1.25}
+.pilha small{display:block;font-size:15px;font-weight:500}
+.pontos{display:flex;gap:6px;margin-top:20px}.pontos i{width:22px;height:22px;background:currentColor}.pontos i.v{background:none;border:2px dashed currentColor;border-radius:50%;-webkit-mask:none;mask:none}
+.passo{display:flex;gap:16px;align-items:flex-start;margin:0 0 20px}.passo p{margin:0}
+.num{width:58px;height:58px;font-size:22px;font-weight:700;flex:none;background:var(--amarelo)}
+.dois{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 14px}.dois .bloco{margin:0;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;line-height:1.3}
+</style>{% endblock %}
 {% block corpo %}
-<h1>{{ m.nome }}</h1>
-<p>O cartãozinho de carimbos da sua empresa no celular da cliente, com a sua marca e a agenda no mesmo lugar.</p>
-<a class="botao forte cheio" href="/cadastrar">Cadastrar minha empresa</a>
-<a class="botao cheio" href="/entrar">Já tenho acesso</a>
-{% if tem_carteira %}<a class="botao cheio" href="/carteira">Ver meus cartões</a>{% endif %}
+<div class="capa">
+  <strong>{{ m.nome }}</strong>
+  <h1>O cartão de carimbos que não fica esquecido em casa</h1>
+  <p>Sua empresa carimba pelo celular. A cliente acompanha tudo por um link do WhatsApp.</p>
+  <div class="pilha" aria-hidden="true">
+    <div style="background:#fff;left:0;top:10px;transform:rotate(-7deg)">Salão<small>3 de 8 carimbos</small></div>
+    <div style="background:var(--amarelo);right:0;top:78px;transform:rotate(5deg)">Cafeteria<small>6 de 10 carimbos</small></div>
+    <div style="background:var(--tinta);color:#fff;left:4%;top:152px;transform:rotate(-2deg)">Sua empresa<small>Falta 1 carimbo</small><span class="pontos">{% for n in range(7) %}<i class="onda"></i>{% endfor %}<i class="v"></i></span></div>
+  </div>
+  <a class="botao forte cheio" href="/cadastrar">Cadastrar minha empresa {{ icone.seta() }}</a>
+  <a class="botao cheio" style="background:#fff;margin-top:10px" href="/entrar">Entrar</a>
+  {% if tem_carteira %}<a class="botao cheio" style="background:none;margin-top:4px;text-decoration:underline" href="/carteira">Ver meus cartões</a>{% endif %}
+</div>
+<h1 style="margin:44px 0 24px">Como funciona</h1>
+<div class="passo"><span class="num onda">1</span><div><h2>Coloque sua marca</h2><p>Nome, logo e cor. O cartão já sai com a cara da sua empresa.</p></div></div>
+<div class="passo"><span class="num onda">2</span><div><h2>Envie o cartão</h2><p>Cada cliente recebe um link só dela. Sem instalar nada e sem criar senha.</p></div></div>
+<div class="passo"><span class="num onda">3</span><div><h2>Marque o atendimento</h2><p>O carimbo aparece no celular dela. Cartela completa, prêmio liberado.</p></div></div>
+<h1 style="margin:44px 0 20px">Tudo no mesmo lugar</h1>
+<div class="dois">
+  <div class="bloco" style="background:var(--amarelo)">{{ icone.agenda() }}<span><strong>Agenda</strong><br>com lembrete pronto para enviar</span></div>
+  <div class="bloco" style="background:var(--suave)">{{ icone.clientes() }}<span><strong>Clientes</strong><br>com carimbos e histórico</span></div>
+  <div class="bloco" style="background:var(--suave)">{{ icone.procedimentos() }}<span><strong>Procedimentos</strong><br>com duração e preço</span></div>
+  <div class="bloco" style="background:var(--tinta);color:#fff">{{ icone.loja() }}<span><strong>Carteira</strong><br>a cliente junta os cartões de todas as lojas</span></div>
+</div>
+<a class="botao forte cheio" href="/cadastrar">Cadastrar minha empresa {{ icone.seta() }}</a>
+<a class="botao cheio" style="margin-top:10px" href="/entrar">Já tenho acesso</a>
 {% endblock %}

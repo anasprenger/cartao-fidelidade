@@ -1,0 +1,10 @@
+{% macro i(d) %}<svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{ d|safe }}</svg>{% endmacro %}
+{% macro agenda() %}{{ i('<rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M8 3v4M16 3v4"/>') }}{% endmacro %}
+{% macro clientes() %}{{ i('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.300 2.600 3.500 5.500"/>') }}{% endmacro %}
+{% macro procedimentos() %}{{ i('<path d="M12 3l2 6.500 6.500 2.500-6.500 2.500L12 21l-2-6.500L3.500 12 10 9.500z"/>') }}{% endmacro %}
+{% macro loja() %}{{ i('<path d="M4.500 10.500V20h15v-9.500M3 9l1.800-5h14.400L21 9a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 20v-5h4v5"/>') }}{% endmacro %}
+{% macro seta() %}{{ i('<path d="M5 12h14M13 6l6 6-6 6"/>') }}{% endmacro %}
+{% macro volta() %}{{ i('<path d="M19 12H5M11 6l-6 6 6 6"/>') }}{% endmacro %}
+{% macro mais() %}{{ i('<path d="M12 5v14M5 12h14"/>') }}{% endmacro %}
+{% macro lapis() %}{{ i('<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/>') }}{% endmacro %}
+{% macro certo() %}{{ i('<path d="M5 12.500l4.500 4.500L19 7.500"/>') }}{% endmacro %}

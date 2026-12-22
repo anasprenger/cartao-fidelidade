@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Agenda{% endblock %}
+{% block head %}<style>
+.faixa{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:0 0 16px}
+.faixa a{display:flex;flex-direction:column;align-items:center;padding:10px 0 8px;border-radius:22px;background:#fff;text-decoration:none;font-size:13px;line-height:1.3}
+.faixa b{font-size:19px;font-weight:700}.faixa i{width:6px;height:6px;border-radius:50%;margin-top:4px}.faixa i.tem{background:currentColor}
+.faixa a[aria-current]{background:var(--cor);color:var(--sobre)}
+.hora{flex:none;font-size:25px;font-weight:600;letter-spacing:-.02em}
+</style>{% endblock %}
+{% block corpo %}
+<h1>Agenda</h1>
+{% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
+<nav class="faixa" aria-label="Próximos 7 dias">{% for f in faixa %}<a href="{{ '/agenda' if f.valor == escolhido else '/agenda?dia=' + f.valor }}"{% if f.valor == escolhido %} aria-current="date"{% endif %}>{{ f.nome }}<b>{{ f.numero }}</b><i{% if f.quantos %} class="tem"{% endif %}></i></a>{% endfor %}</nav>
+{% if clientes %}<details class="novo"><summary class="botao forte">{{ icone.mais() }} Novo horário</summary>
+<section><form method="post" action="/agenda">
+  <label for="c">Cliente</label><select id="c" name="cliente_id" required><option value="">Escolha</option>{% for c in clientes %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
+  {% if procedimentos %}<label for="p">Procedimento</label><select id="p" name="procedimento_id"><option value="">Sem procedimento</option>{% for p in procedimentos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select>{% endif %}
+  <label for="h">Dia e horário</label><input id="h" type="datetime-local" name="horario" {% if escolhido %}value="{{ escolhido }}T09:00"{% endif %} required>
+  <button class="forte cheio">Marcar horário</button>
+</form></section></details>
+{% else %}<a class="botao forte cheio" style="margin:0 0 16px" href="/clientes">Cadastre uma cliente primeiro {{ icone.seta() }}</a>{% endif %}
+{% for dia, itens in grupos.items() %}
+<h2 style="margin-top:24px">{{ dia }}</h2>
+{% for a in itens %}<section{% if a.atendido %} style="background:var(--suave)"{% endif %}>
+  <div class="linha"><span><strong>{{ a.nome }}</strong>{% if a.procedimento %}<br>{{ a.procedimento }}{% endif %}</span><span class="hora">{{ a.hora }}</span></div>
+  {% if a.atendido %}<div class="topo" style="gap:6px;margin-top:8px">{{ icone.certo() }} Atendida</div>{% else %}
+  <div class="acoes">
+    <form method="post" action="/agenda/{{ a.id }}/atendida"><button class="forte">Atendida</button></form>
+    <a class="botao" {% if a.perto %}style="background:var(--amarelo)"{% endif %} href="{{ a.lembrar }}" target="_blank" rel="noopener">Lembrar</a>
+    <form method="post" action="/agenda/{{ a.id }}/cancelar" onsubmit="return confirm('Cancelar este horário?')"><button style="background:none;padding:9px 8px;text-decoration:underline">Cancelar</button></form>
+  </div>{% endif %}
+</section>{% endfor %}
+{% else %}<section><p style="margin:0">{{ "Nenhum horário nesse dia." if escolhido else "Nenhum horário marcado." }}</p></section>{% endfor %}
+{% endblock %}

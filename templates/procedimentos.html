@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Procedimentos{% endblock %}
+{% macro campos(p, k) %}
+  <label for="n{{ k }}">Nome</label><input id="n{{ k }}" name="nome" maxlength="60" value="{{ p.nome or '' }}" autocomplete="off" required>
+  <label for="d{{ k }}">Duração em minutos</label><input id="d{{ k }}" name="minutos" type="number" inputmode="numeric" min="5" max="600" value="{{ p.minutos or 60 }}" required>
+  <label for="v{{ k }}">Preço (opcional)</label><input id="v{{ k }}" name="preco" inputmode="decimal" value="{{ (p.preco or '')|replace('R$ ', '') }}" placeholder="45,00">
+  <label><input type="checkbox" name="carimbo" value="1"{% if p.da_carimbo != false %} checked{% endif %}>Dá carimbo no cartão</label>
+{% endmacro %}
+{% block corpo %}
+<h1>Procedi&shy;mentos</h1>
+{% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
+<details class="novo"{% if not procedimentos %} open{% endif %}><summary class="botao forte">{{ icone.mais() }} Novo procedimento</summary>
+<section><form method="post" action="/procedimentos">{{ campos({}, "novo") }}<button class="forte cheio">Cadastrar procedimento</button></form></section></details>
+{% for p in procedimentos %}<section>
+  <div class="linha"><h2 style="margin:0">{{ p.nome }}</h2>{% if p.preco %}<strong style="flex:none">{{ p.preco }}</strong>{% endif %}</div>
+  <p style="margin:4px 0 0">{{ p.minutos }} min{{ "" if p.da_carimbo else ", não dá carimbo" }}</p>
+  <details><summary class="liga">Editar</summary>
+    <form method="post" action="/procedimentos/{{ p.id }}/editar">{{ campos(p, loop.index) }}<button class="forte cheio">Salvar</button></form>
+    <form method="post" action="/procedimentos/{{ p.id }}/excluir" onsubmit="return confirm('Excluir este procedimento? Os horários marcados continuam na agenda.')"><button class="cheio" style="margin-top:10px">Excluir</button></form>
+  </details>
+</section>{% endfor %}
+{% endblock %}

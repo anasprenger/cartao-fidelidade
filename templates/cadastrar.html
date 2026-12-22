@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block head %}<style>body{background:var(--amarelo)}.aviso{background:#fff}</style>{% endblock %}
 {% block corpo %}
-<h1>Cadastrar minha empresa</h1>
+<p><a class="bola" href="/" aria-label="Voltar ao início">{{ icone.volta() }}</a></p>
+<h1 style="font-size:46px;margin-top:34px">Cadastre sua empresa</h1>
 {% if aviso %}<div class="aviso" role="alert">{{ aviso }}</div>{% endif %}
 <section><form method="post" action="/cadastrar">
-  <p style="margin:0">Estamos em fase de teste, e o cadastro é por convite.</p>
+  <p>Estamos em fase de teste, e o cadastro é por convite.</p>
   <label for="c">Link ou código do convite</label><input id="c" name="convite" autocomplete="off" required>
   <button class="forte cheio">Continuar</button>
 </form></section>
-<a href="/entrar">Já tenho acesso</a>
+<a class="liga" href="/entrar">Já tenho acesso</a>
 {% endblock %}

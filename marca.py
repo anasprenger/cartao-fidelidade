@@ -5,7 +5,7 @@ import hashlib
 import re
 
 SISTEMA = "Cartão Fidelidade"
-PADRAO = {"nome": SISTEMA, "contato": "", "endereco": "", "cor": "#8c2f4f", "logo": "",
+PADRAO = {"nome": SISTEMA, "contato": "", "endereco": "", "cor": "#c3aef5", "logo": "",
           "total": 8, "premio": "Desconto"}
 
 
@@ -26,7 +26,7 @@ def _contraste_branco(rgb):
 def texto_sobre(cor):
     """Texto branco ou escuro, o que der para ler melhor em cima da cor."""
     luz = _luz(_rgb(cor))
-    return "#ffffff" if 1.05 / (luz + 0.05) >= (luz + 0.05) / (_luz(_rgb("#1d1a1b")) + 0.05) else "#1d1a1b"
+    return "#ffffff" if 1.05 / (luz + 0.05) >= (luz + 0.05) / (_luz(_rgb("#16131c")) + 0.05) else "#16131c"
 
 
 def escurecer(cor):
@@ -37,10 +37,16 @@ def escurecer(cor):
     return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
+def clarear(cor, quanto):
+    """Mistura a cor com branco. quanto=0.1 deixa só 10% da cor."""
+    return "#{:02x}{:02x}{:02x}".format(*(round(255 - (255 - c) * quanto) for c in _rgb(cor)))
+
+
 def montar(empresa):
     """Junta os dados da empresa com o que as telas precisam."""
     m = {**PADRAO, **(empresa or {})}
     m["sobre"], m["forte"] = texto_sobre(m["cor"]), escurecer(m["cor"])
+    m["fundo"], m["suave"] = clarear(m["cor"], 0.12), clarear(m["cor"], 0.32)
     m["versao"] = hashlib.sha256(m["logo"].encode()).hexdigest()[:10]
     m["logo_url"] = f"data:{tipo_imagem(base64.b64decode(m['logo']))};base64,{m['logo']}" if m["logo"] else ""
     return m

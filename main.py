@@ -1,7 +1,7 @@
 """Cartão fidelidade com agenda: rotas do painel e do cartão da cliente."""
 import base64
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 from uuid import UUID
@@ -200,6 +200,34 @@ def salvar_empresa(nome: str = Form(""), contato: str = Form(""), endereco: str 
     return voltar("Dados da empresa salvos.")
 
 
+DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+
+
+def nome_do_dia(dia: date) -> str:
+    diferenca = (dia - agora().date()).days
+    return {0: "Hoje", 1: "Amanhã"}.get(diferenca, f"{DIAS[dia.weekday()].capitalize()}, {dia:%d/%m}")
+
+
+def em_reais(centavos: int | None) -> str:
+    return "" if centavos is None else f"R$ {centavos / 100:.2f}".replace(".", ",")
+
+
+def buscar_agenda(b: Banco, m: dict) -> list[dict]:
+    """Horários de hoje em diante, prontos para mostrar."""
+    hoje, limite = agora(), agora() + timedelta(hours=24)
+    agenda = b.listar("agendamentos", select="id,horario,atendido,clientes(id,nome,telefone),procedimentos(nome)",
+                      horario=f"gte.{hoje:%Y-%m-%d}", order="horario")
+    for a in agenda:
+        quando, pessoa = datetime.fromisoformat(a["horario"]), a["clientes"]
+        a["nome"], a["cliente_id"] = pessoa["nome"], pessoa["id"]
+        a["procedimento"] = (a["procedimentos"] or {}).get("nome", "")
+        a["data"], a["hora"] = quando.date(), f"{quando:%H:%M}"
+        a["perto"] = hoje <= quando <= limite
+        a["lembrar"] = whatsapp(pessoa["telefone"], f"Oi, {pessoa['nome']}! Passando para lembrar do seu "
+                                f"horário dia {quando:%d/%m} às {quando:%H:%M}. {m['nome']}")
+    return agenda
+
+
 @app.get("/")
 def inicio(request: Request, aviso: str = ""):
     if not (request.cookies.get("acesso") or request.cookies.get("renovar")):
@@ -209,22 +237,89 @@ def inicio(request: Request, aviso: str = ""):
 
 
 def painel(request: Request, aviso: str, b: Banco):
+    """Painel central: resumo do dia e caminho para as outras telas."""
     m = minha_marca(b)
-    hoje, limite = agora(), agora() + timedelta(hours=24)
-    clientes = b.listar("clientes", select="id,nome,telefone,codigo,carimbos", order="nome")
-    agenda = b.listar("agendamentos", select="id,horario,atendido,clientes(nome,telefone)",
-                      horario=f"gte.{hoje:%Y-%m-%d}", order="horario")
-    for c in clientes:
-        c["enviar"] = mensagem_cartao(request, c, m["nome"])
-    for a in agenda:
-        quando = datetime.fromisoformat(a["horario"])
-        pessoa = a["clientes"]
-        a["nome"], a["quando"] = pessoa["nome"], f"{quando:%d/%m, %H:%M}"
-        a["perto"] = hoje <= quando <= limite
-        a["lembrar"] = whatsapp(pessoa["telefone"], f"Oi, {pessoa['nome']}! Passando para lembrar do seu "
-                                f"horário dia {quando:%d/%m} às {quando:%H:%M}. {m['nome']}")
+    agenda = buscar_agenda(b, m)
+    clientes = b.listar("clientes", select="carimbos")
+    hoje = agora().date()
     return telas.TemplateResponse(request, "painel.html", {
-        "m": m, "aviso": aviso[:120], "agenda": agenda, "clientes": clientes})
+        "m": m, "aba": "loja", "aviso": aviso[:120], "dia": nome_do_dia(hoje) + f", {hoje:%d/%m}",
+        "hoje": sum(a["data"] == hoje and not a["atendido"] for a in agenda),
+        "proximos": [{**a, "dia": nome_do_dia(a["data"])} for a in agenda if not a["atendido"]][:3],
+        "clientes": len(clientes), "premios": sum(c["carimbos"] >= m["total"] for c in clientes),
+        "procedimentos": len(b.listar("procedimentos", select="id"))})
+
+
+@app.get("/agenda")
+def ver_agenda(request: Request, dia: str = "", aviso: str = "", b: Banco = Depends(logada)):
+    m = minha_marca(b)
+    agenda, hoje = buscar_agenda(b, m), agora().date()
+    semana = [hoje + timedelta(days=n) for n in range(7)]
+    faixa = [{"valor": d.isoformat(), "nome": DIAS[d.weekday()], "numero": d.day,
+              "quantos": sum(a["data"] == d for a in agenda)} for d in semana]
+    escolhido = dia if dia in [f["valor"] for f in faixa] else ""
+    grupos: dict[str, list] = {}
+    for a in agenda:
+        if not escolhido or a["data"].isoformat() == escolhido:
+            grupos.setdefault(nome_do_dia(a["data"]), []).append(a)
+    return telas.TemplateResponse(request, "agenda.html", {
+        "m": m, "aba": "agenda", "aviso": aviso[:120], "faixa": faixa, "escolhido": escolhido, "grupos": grupos,
+        "clientes": b.listar("clientes", select="id,nome", order="nome"),
+        "procedimentos": b.listar("procedimentos", select="id,nome", order="nome")})
+
+
+@app.get("/clientes")
+def ver_clientes(request: Request, aviso: str = "", b: Banco = Depends(logada)):
+    return telas.TemplateResponse(request, "clientes.html", {
+        "m": minha_marca(b), "aba": "clientes", "aviso": aviso[:120],
+        "clientes": b.listar("clientes", select="id,nome,carimbos", order="nome")})
+
+
+@app.get("/procedimentos")
+def ver_procedimentos(request: Request, aviso: str = "", b: Banco = Depends(logada)):
+    lista = b.listar("procedimentos", select="id,nome,minutos,preco_centavos,da_carimbo", order="nome")
+    for p in lista:
+        p["preco"] = em_reais(p["preco_centavos"])
+    return telas.TemplateResponse(request, "procedimentos.html", {
+        "m": minha_marca(b), "aba": "procedimentos", "aviso": aviso[:120], "procedimentos": lista})
+
+
+def conferir_procedimento(nome: str, minutos: str, preco: str, carimbo: bool) -> tuple[dict, str]:
+    nome, texto = nome.strip()[:60], re.sub(r"[R$\s]", "", preco)
+    if not nome:
+        return {}, "Escreva o nome do procedimento."
+    if not re.fullmatch(r"[0-9]{1,3}", minutos) or not 5 <= int(minutos) <= 600:
+        return {}, "A duração deve ficar entre 5 e 600 minutos."
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    if texto and not re.fullmatch(r"[0-9]{1,5}([.][0-9]{1,2})?", texto):
+        return {}, "Confira o preço. Exemplo: 45,00."
+    return {"nome": nome, "minutos": int(minutos), "da_carimbo": carimbo,
+            "preco_centavos": round(float(texto) * 100) if texto else None}, ""
+
+
+@app.post("/procedimentos")
+def novo_procedimento(nome: str = Form(""), minutos: str = Form(""), preco: str = Form(""),
+                      carimbo: bool = Form(False), b: Banco = Depends(logada)):
+    dados, erro = conferir_procedimento(nome, minutos, preco, carimbo)
+    if not erro:
+        b.inserir("procedimentos", dados)
+    return voltar(erro or "Procedimento cadastrado.", "/procedimentos")
+
+
+@app.post("/procedimentos/{item_id}/editar")
+def editar_procedimento(item_id: UUID, nome: str = Form(""), minutos: str = Form(""), preco: str = Form(""),
+                        carimbo: bool = Form(False), b: Banco = Depends(logada)):
+    dados, erro = conferir_procedimento(nome, minutos, preco, carimbo)
+    if not erro:
+        b.atualizar("procedimentos", dados, id=f"eq.{item_id}")
+    return voltar(erro or "Procedimento atualizado.", "/procedimentos")
+
+
+@app.post("/procedimentos/{item_id}/excluir")
+def excluir_procedimento(item_id: UUID, b: Banco = Depends(logada)):
+    b.apagar("procedimentos", id=f"eq.{item_id}")
+    return voltar("Procedimento excluído.", "/procedimentos")
 
 
 def conferir_cliente(nome: str, telefone: str) -> tuple[dict, str]:
@@ -241,9 +336,9 @@ def conferir_cliente(nome: str, telefone: str) -> tuple[dict, str]:
 def nova_cliente(nome: str = Form(""), telefone: str = Form(""), b: Banco = Depends(logada)):
     dados, erro = conferir_cliente(nome, telefone)
     if erro:
-        return voltar(erro)
+        return voltar(erro, "/clientes")
     b.inserir("clientes", dados)
-    return voltar(f"Cadastro feito: {dados['nome']}.")
+    return voltar(f"Cadastro feito: {dados['nome']}.", "/clientes")
 
 
 @app.get("/clientes/{cliente_id}")
@@ -251,7 +346,7 @@ def ficha(request: Request, cliente_id: UUID, aviso: str = "", b: Banco = Depend
     """Visão da profissional: o cartão dentro do painel, com ações e histórico."""
     achados = b.listar("clientes", select="id,nome,telefone,codigo,carimbos", id=f"eq.{cliente_id}")
     if not achados:
-        return voltar("Cliente não encontrada.")
+        return voltar("Cliente não encontrada.", "/clientes")
     c, m = achados[0], minha_marca(b)
     historico = b.listar("movimentos", select="tipo,quando", cliente_id=f"eq.{cliente_id}",
                          order="id.desc", limit="20")
@@ -259,7 +354,7 @@ def ficha(request: Request, cliente_id: UUID, aviso: str = "", b: Banco = Depend
         quando = datetime.fromisoformat(h["quando"]).astimezone(ZoneInfo("America/Sao_Paulo"))
         h["quando"] = f"{quando:%d/%m/%Y, %H:%M}"
     return telas.TemplateResponse(request, "ficha.html", {
-        **c, "m": m, "aviso": aviso[:120], "historico": historico,
+        **c, "m": m, "aba": "clientes", "aviso": aviso[:120], "historico": historico,
         "enviar": mensagem_cartao(request, c, m["nome"])})
 
 
@@ -268,54 +363,60 @@ def editar_cliente(cliente_id: UUID, nome: str = Form(""), telefone: str = Form(
                    b: Banco = Depends(logada)):
     dados, erro = conferir_cliente(nome, telefone)
     if erro:
-        return voltar(erro)
+        return voltar(erro, f"/clientes/{cliente_id}")
     b.atualizar("clientes", dados, id=f"eq.{cliente_id}")
-    return voltar(f"Dados atualizados: {dados['nome']}.")
+    return voltar(f"Dados atualizados: {dados['nome']}.", f"/clientes/{cliente_id}")
 
 
 @app.post("/clientes/{cliente_id}/carimbar")
 def carimbar(cliente_id: UUID, ficha: bool = Form(False), b: Banco = Depends(logada)):
     ok = b.funcao("carimbar", p_cliente=str(cliente_id))
     return voltar("Carimbo adicionado." if ok else "Cartela completa: use o prêmio primeiro.",
-                  f"/clientes/{cliente_id}" if ficha else "/")
+                  f"/clientes/{cliente_id}" if ficha else "/clientes")
 
 
 @app.post("/clientes/{cliente_id}/desconto")
 def usar_desconto(cliente_id: UUID, ficha: bool = Form(False), b: Banco = Depends(logada)):
     ok = b.funcao("usar_desconto", p_cliente=str(cliente_id))
     return voltar("Prêmio usado. Cartela nova iniciada." if ok else "A cartela ainda não está completa.",
-                  f"/clientes/{cliente_id}" if ficha else "/")
+                  f"/clientes/{cliente_id}" if ficha else "/clientes")
 
 
 @app.post("/clientes/{cliente_id}/excluir")
 def excluir_cliente(cliente_id: UUID, b: Banco = Depends(logada)):
     b.apagar("clientes", id=f"eq.{cliente_id}")
-    return voltar("Cliente excluída.")
+    return voltar("Cliente excluída.", "/clientes")
 
 
 @app.post("/agenda")
-def agendar(cliente_id: UUID = Form(), horario: str = Form(""), b: Banco = Depends(logada)):
+def agendar(cliente_id: UUID = Form(), procedimento_id: str = Form(""), horario: str = Form(""), b: Banco = Depends(logada)):
     try:
         quando = datetime.strptime(horario, "%Y-%m-%dT%H:%M")
     except ValueError:
-        return voltar("Escolha o dia e o horário.")
+        return voltar("Escolha o dia e o horário.", "/agenda")
     if quando < agora():
-        return voltar("Esse horário já passou.")
-    ok = b.inserir("agendamentos", {"cliente_id": str(cliente_id), "horario": quando.isoformat()})
-    return voltar("Horário marcado." if ok else "Já existe cliente nesse horário.")
+        return voltar("Esse horário já passou.", "/agenda")
+    try:
+        procedimento = str(UUID(procedimento_id)) if procedimento_id else None
+    except ValueError:
+        return voltar("Escolha um procedimento da lista.", "/agenda")
+    ok = b.inserir("agendamentos", {"cliente_id": str(cliente_id), "horario": quando.isoformat(),
+                                    "procedimento_id": procedimento})
+    return voltar("Horário marcado." if ok else "Já existe cliente nesse horário.", "/agenda")
 
 
 @app.post("/agenda/{item_id}/atendida")
 def atendida(item_id: UUID, b: Banco = Depends(logada)):
     return voltar({"ok": "Atendimento marcado e carimbo adicionado.",
+                   "sem": "Atendimento marcado. Esse procedimento não dá carimbo.",
                    "cheia": "Cartela completa: use o prêmio primeiro."}
-                  .get(b.funcao("atender", p_item=str(item_id)), "Esse atendimento já estava marcado."))
+                  .get(b.funcao("atender", p_item=str(item_id)), "Esse atendimento já estava marcado."), "/agenda")
 
 
 @app.post("/agenda/{item_id}/cancelar")
 def cancelar(item_id: UUID, b: Banco = Depends(logada)):
     b.apagar("agendamentos", id=f"eq.{item_id}", atendido="is.false")
-    return voltar("Horário cancelado.")
+    return voltar("Horário cancelado.", "/agenda")
 
 
 def buscar_cartao(codigo: str) -> dict:
@@ -418,3 +519,9 @@ def tirar(carteira: str, codigo: str = Form("")):
 def icone_carteira():
     return FileResponse(Path(__file__).parent / "templates" / "carteira.png",
                         headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/fonte.woff2")
+def fonte():
+    return FileResponse(Path(__file__).parent / "templates" / "urbanist.woff2", media_type="font/woff2",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})

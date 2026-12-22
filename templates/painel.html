@@ -1,57 +1,26 @@
 {% extends "base.html" %}
+{% block head %}<style>
+.capa{margin:calc(-22px - env(safe-area-inset-top)) -18px 16px;padding:calc(24px + env(safe-area-inset-top)) 20px 30px;background:var(--cor);color:var(--sobre);border-radius:0 0 38px 38px}
+.capa h1{font-size:44px;margin:30px 0 8px}.capa p{margin:0;font-size:19px}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:26px}
+.toque{display:flex;flex-direction:column;justify-content:space-between;gap:22px;min-height:158px;margin:0;text-decoration:none;transition:transform .15s}
+.toque b{display:block;font-size:46px;line-height:1;font-weight:600;letter-spacing:-.03em}.toque.largo{grid-column:1/-1}
+</style>{% endblock %}
 {% block corpo %}
-<div class="topo">{% if m.logo_url %}<img class="logo" src="{{ m.logo_url }}" alt="">{% endif %}<h1>{{ m.nome }}</h1><a href="/empresa">Minha empresa</a></div>
+<div class="capa">
+  <div class="linha">{% if m.logo_url %}<img class="logo" src="{{ m.logo_url }}" alt="">{% else %}<span class="bola">{{ icone.loja() }}</span>{% endif %}
+  <a class="botao" style="background:#fff" href="/empresa">{{ icone.lapis() }} Editar empresa</a></div>
+  <h1>{{ m.nome }}</h1><p>{{ dia }}</p>
+</div>
 {% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
-<section>
-<h2>Agenda</h2>
-{% for a in agenda %}
-<div class="item">
-  <div class="linha"><strong>{{ a.nome }}</strong><span>{{ a.quando }}</span></div>
-  {% if a.atendido %}<div class="fino">Atendida</div>{% else %}
-  {% if a.perto %}<div class="fino">Nas próximas 24 horas</div>{% endif %}
-  <div class="acoes">
-    <form method="post" action="/agenda/{{ a.id }}/atendida"><button class="forte">Atendida</button></form>
-    <a class="botao" href="{{ a.lembrar }}" target="_blank" rel="noopener">Lembrar</a>
-    <form method="post" action="/agenda/{{ a.id }}/cancelar" onsubmit="return confirm('Cancelar este horário?')"><button>Cancelar</button></form>
-  </div>{% endif %}
+<div class="grade">
+  <a class="bloco toque largo" style="background:var(--tinta);color:#fff" href="/agenda"><span class="linha">{{ icone.agenda() }}{{ icone.seta() }}</span><span><b>{{ hoje }}</b>{{ "agendamento" if hoje == 1 else "agendamentos" }} para hoje</span></a>
+  <a class="bloco toque" style="background:var(--suave)" href="/clientes"><span class="linha">{{ icone.clientes() }}{{ icone.seta() }}</span><span><b>{{ clientes }}</b>{{ "cliente" if clientes == 1 else "clientes" }}</span></a>
+  <a class="bloco toque" href="/procedimentos"><span class="linha">{{ icone.procedimentos() }}{{ icone.seta() }}</span><span><b>{{ procedimentos }}</b>{{ "procedimento" if procedimentos == 1 else "procedimentos" }}</span></a>
 </div>
-{% else %}<p class="fino">Nenhum horário marcado.</p>{% endfor %}
-{% if clientes %}
-<form method="post" action="/agenda" class="item">
-  <label for="c">Cliente</label>
-  <select id="c" name="cliente_id" required><option value="">Escolha</option>{% for c in clientes %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
-  <label for="h">Dia e horário</label><input id="h" type="datetime-local" name="horario" required>
-  <button class="cheio">Marcar horário</button>
-</form>
-{% endif %}
-</section>
-<section>
-<h2>Clientes</h2>
-{% for c in clientes %}
-<div class="item">
-  <div class="linha"><strong>{{ c.nome }}</strong><span>{{ c.carimbos }} de {{ m.total }}</span></div>
-  <div class="acoes">
-    {% if c.carimbos >= m.total %}<form method="post" action="/clientes/{{ c.id }}/desconto"><button class="forte">Usar prêmio</button></form>
-    {% else %}<form method="post" action="/clientes/{{ c.id }}/carimbar"><button>Carimbar</button></form>{% endif %}
-    <a class="botao" href="{{ c.enviar }}" target="_blank" rel="noopener">Enviar</a>
-    <a class="botao" href="/clientes/{{ c.id }}">Abrir ficha</a>
-    <form method="post" action="/clientes/{{ c.id }}/excluir" onsubmit="return confirm('Excluir esta cliente, com carimbos e horários?')"><button>Excluir</button></form>
-  </div>
-  <details>
-    <summary>Editar dados</summary>
-    <form method="post" action="/clientes/{{ c.id }}/editar">
-      <label for="n-{{ c.id }}">Nome</label><input id="n-{{ c.id }}" name="nome" maxlength="60" value="{{ c.nome }}" autocomplete="off" required>
-      <label for="t-{{ c.id }}">WhatsApp com DDD</label><input id="t-{{ c.id }}" name="telefone" type="tel" value="{{ c.telefone }}" autocomplete="off">
-      <button class="forte cheio">Salvar</button>
-    </form>
-  </details>
-</div>
-{% else %}<p class="fino">Cadastre a primeira cliente aqui embaixo.</p>{% endfor %}
-<form method="post" action="/clientes" class="item">
-  <label for="n">Nome</label><input id="n" name="nome" maxlength="60" required>
-  <label for="t">WhatsApp com DDD (opcional)</label><input id="t" name="telefone" type="tel" placeholder="51 99999-9999">
-  <button class="cheio">Cadastrar cliente</button>
-</form>
-</section>
-<form method="post" action="/sair"><button>Sair</button></form>
+{% if premios %}<div class="aviso">{{ premios }} {{ "cliente está" if premios == 1 else "clientes estão" }} com prêmio liberado</div>{% endif %}
+<h2>Próximos horários</h2>
+<section>{% for a in proximos %}<div class="item linha"><span><strong>{{ a.nome }}</strong>{% if a.procedimento %}<br><span class="fino">{{ a.procedimento }}</span>{% endif %}</span><span style="text-align:right;flex:none"><strong>{{ a.hora }}</strong><br><span class="fino">{{ a.dia }}</span></span></div>
+{% else %}<p style="margin:0">Nada marcado ainda. <a href="/agenda">Marcar um horário</a></p>{% endfor %}</section>
+<form method="post" action="/sair"><button style="background:none;text-decoration:underline;padding-left:0">Sair da conta</button></form>
 {% endblock %}

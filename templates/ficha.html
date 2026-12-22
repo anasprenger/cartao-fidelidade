@@ -1,21 +1,25 @@
 {% extends "base.html" %}
 {% block titulo %}Ficha de {{ nome }}{% endblock %}
 {% block corpo %}
-<p style="margin:0 0 12px"><a href="/">Voltar ao painel</a></p>
-<h1>Ficha da cliente</h1>
+<div class="topo" style="margin-bottom:18px"><a class="bola" href="/clientes" aria-label="Voltar para clientes">{{ icone.volta() }}</a><strong style="font-size:19px">Ficha da cliente</strong></div>
 {% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
 {% include "_cartela.html" %}
-<section>
-  <h2>Ações</h2>
-  <div class="acoes">
-    {% if carimbos >= m.total %}<form method="post" action="/clientes/{{ id }}/desconto"><input type="hidden" name="ficha" value="1"><button class="forte">Usar prêmio</button></form>
-    {% else %}<form method="post" action="/clientes/{{ id }}/carimbar"><input type="hidden" name="ficha" value="1"><button class="forte">Carimbar</button></form>{% endif %}
-    <a class="botao" href="{{ enviar }}" target="_blank" rel="noopener">Enviar cartão</a>
-  </div>
-</section>
+<div class="acoes" style="margin:0 0 16px">
+  {% if carimbos >= m.total %}<form style="flex:1" method="post" action="/clientes/{{ id }}/desconto"><input type="hidden" name="ficha" value="1"><button class="forte cheio" style="margin:0">Usar prêmio</button></form>
+  {% else %}<form style="flex:1" method="post" action="/clientes/{{ id }}/carimbar"><input type="hidden" name="ficha" value="1"><button class="forte cheio" style="margin:0">Carimbar</button></form>{% endif %}
+  <a class="botao" style="flex:1;min-height:54px" href="{{ enviar }}" target="_blank" rel="noopener">Enviar cartão</a>
+</div>
 <section>
   <h2>Histórico</h2>
   {% for h in historico %}<div class="item linha"><span>{{ "Carimbo" if h.tipo == "carimbo" else "Prêmio usado" }}</span><span class="fino">{{ h.quando }}</span></div>
-  {% else %}<p class="fino">Nenhum carimbo ainda.</p>{% endfor %}
+  {% else %}<p style="margin:0">Nenhum carimbo ainda.</p>{% endfor %}
 </section>
+<section><details><summary class="liga" style="padding:0">Editar dados</summary>
+  <form method="post" action="/clientes/{{ id }}/editar">
+    <label for="n">Nome</label><input id="n" name="nome" maxlength="60" value="{{ nome }}" autocomplete="off" required>
+    <label for="t">WhatsApp com DDD</label><input id="t" name="telefone" type="tel" value="{{ telefone }}" autocomplete="off">
+    <button class="forte cheio">Salvar</button>
+  </form>
+  <form method="post" action="/clientes/{{ id }}/excluir" onsubmit="return confirm('Excluir esta cliente, com carimbos e horários?')"><button class="cheio" style="margin-top:10px">Excluir cliente</button></form>
+</details></section>
 {% endblock %}

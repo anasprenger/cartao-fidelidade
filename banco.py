@@ -49,6 +49,14 @@ class Banco:
         r.raise_for_status()
         return True
 
+    def salvar_empresa(self, dados: dict) -> None:
+        """Cria a empresa da conta ou atualiza a que já existe."""
+        r = http.post("/rest/v1/empresas", params={"on_conflict": "dona_id"}, json=dados,
+                      headers={**self.cabecalho, "Prefer": "resolution=merge-duplicates"})
+        if r.status_code == 401:
+            raise SessaoExpirada
+        r.raise_for_status()
+
     def atualizar(self, tabela: str, dados: dict, **filtros) -> None:
         self._pedir("PATCH", tabela, params=filtros, json=dados).raise_for_status()
 

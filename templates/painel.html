@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block corpo %}
-<h1>{{ studio }}</h1>
+<div class="topo">{% if m.logo_url %}<img class="logo" src="{{ m.logo_url }}" alt="">{% endif %}<h1>{{ m.nome }}</h1><a href="/empresa">Minha empresa</a></div>
 {% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
 <section>
 <h2>Agenda</h2>
@@ -29,9 +29,9 @@
 <h2>Clientes</h2>
 {% for c in clientes %}
 <div class="item">
-  <div class="linha"><strong>{{ c.nome }}</strong><span>{{ c.carimbos }} de {{ total }}</span></div>
+  <div class="linha"><strong>{{ c.nome }}</strong><span>{{ c.carimbos }} de {{ m.total }}</span></div>
   <div class="acoes">
-    {% if c.carimbos >= total %}<form method="post" action="/clientes/{{ c.id }}/desconto"><button class="forte">Usar desconto</button></form>
+    {% if c.carimbos >= m.total %}<form method="post" action="/clientes/{{ c.id }}/desconto"><button class="forte">Usar prêmio</button></form>
     {% else %}<form method="post" action="/clientes/{{ c.id }}/carimbar"><button>Carimbar</button></form>{% endif %}
     <a class="botao" href="{{ c.enviar }}" target="_blank" rel="noopener">Enviar</a>
     <a class="botao" href="/clientes/{{ c.id }}">Abrir ficha</a>

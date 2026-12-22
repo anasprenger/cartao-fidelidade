@@ -8,14 +8,14 @@
 <section>
   <h2>Ações</h2>
   <div class="acoes">
-    {% if carimbos >= total %}<form method="post" action="/clientes/{{ id }}/desconto"><input type="hidden" name="ficha" value="1"><button class="forte">Usar desconto</button></form>
+    {% if carimbos >= m.total %}<form method="post" action="/clientes/{{ id }}/desconto"><input type="hidden" name="ficha" value="1"><button class="forte">Usar prêmio</button></form>
     {% else %}<form method="post" action="/clientes/{{ id }}/carimbar"><input type="hidden" name="ficha" value="1"><button class="forte">Carimbar</button></form>{% endif %}
     <a class="botao" href="{{ enviar }}" target="_blank" rel="noopener">Enviar cartão</a>
   </div>
 </section>
 <section>
   <h2>Histórico</h2>
-  {% for m in historico %}<div class="item linha"><span>{{ "Carimbo" if m.tipo == "carimbo" else "Desconto usado" }}</span><span class="fino">{{ m.quando }}</span></div>
+  {% for h in historico %}<div class="item linha"><span>{{ "Carimbo" if h.tipo == "carimbo" else "Prêmio usado" }}</span><span class="fino">{{ h.quando }}</span></div>
   {% else %}<p class="fino">Nenhum carimbo ainda.</p>{% endfor %}
 </section>
 {% endblock %}

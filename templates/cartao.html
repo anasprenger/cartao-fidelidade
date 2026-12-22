@@ -2,10 +2,15 @@
 {% block head %}<meta http-equiv="refresh" content="20">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="{{ studio }}">{% endblock %}
+<meta name="apple-mobile-web-app-title" content="{{ m.nome }}">
+{% if m.logo_url %}<link rel="apple-touch-icon" href="{{ m.logo_url }}"><link rel="icon" href="{{ m.logo_url }}">{% endif %}{% endblock %}
 {% block titulo %}Cartão de {{ nome }}{% endblock %}
 {% block corpo %}
 {% include "_cartela.html" %}
+{% if m.contato or m.endereco %}<section>
+  {% if m.endereco %}<p style="margin:0">{{ m.endereco }}</p>{% endif %}
+  {% if m.contato %}<div class="acoes"><a class="botao" href="https://wa.me/{{ m.contato }}" rel="noopener">Falar no WhatsApp</a></div>{% endif %}
+</section>{% endif %}
 <div id="dica" hidden>
   <p class="fino" id="passos"></p>
   <button type="button" id="feito">Já adicionei</button>

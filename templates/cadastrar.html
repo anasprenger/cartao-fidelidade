@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>Cadastrar minha empresa</h1>
+{% if aviso %}<div class="aviso" role="alert">{{ aviso }}</div>{% endif %}
+<section><form method="post" action="/cadastrar">
+  <p style="margin:0">Estamos em fase de teste, e o cadastro é por convite.</p>
+  <label for="c">Link ou código do convite</label><input id="c" name="convite" autocomplete="off" required>
+  <button class="forte cheio">Continuar</button>
+</form></section>
+<a href="/entrar">Já tenho acesso</a>
+{% endblock %}

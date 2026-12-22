@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block titulo %}Minha empresa{% endblock %}
+{% block corpo %}
+{% if not nova %}<p style="margin:0 0 12px"><a href="/">Voltar ao painel</a></p>{% endif %}
+<h1>{{ "Cadastre sua empresa" if nova else "Minha empresa" }}</h1>
+{% if aviso %}<div class="aviso" role="status">{{ aviso }}</div>{% endif %}
+<section class="cartao" id="previa" aria-label="Prévia do cartão">
+  <div style="display:flex;align-items:center;gap:12px"><img class="logo" id="pLogo" src="{{ m.logo_url }}" alt="" {% if not m.logo_url %}hidden{% endif %}>
+  <span style="overflow-wrap:anywhere"><strong id="pNome">{{ "Sua empresa" if nova else m.nome }}</strong><br>Cartão fidelidade</span></div>
+</section>
+<form method="post" action="/empresa">
+<section>
+  <h2>Marca</h2>
+  <label for="nome">Nome da empresa</label><input id="nome" name="nome" maxlength="40" value="{{ '' if nova else m.nome }}" autocomplete="organization" required>
+  <label for="arquivo">Símbolo ou logo</label><input id="arquivo" type="file" accept="image/*">
+  <p class="fino" id="msg" role="status" style="margin:6px 0 0">As cores da imagem aparecem aqui para você escolher.</p>
+  <div class="cores" id="cores"></div>
+  {% if m.logo %}<label><input type="checkbox" name="remover" value="1" style="width:20px;min-height:20px;vertical-align:middle"> Remover o logo atual</label>{% endif %}
+  <label for="cor">Cor principal</label><input id="cor" type="color" name="cor" value="{{ m.cor }}">
+  <input type="hidden" name="logo" id="logo">
+</section>
+<section>
+  <h2>Cartela</h2>
+  <label for="total">Quantos carimbos</label><select id="total" name="total">{% for n in range(4, 13) %}<option{% if n == m.total %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+  <label for="premio">Prêmio da cartela completa</label><input id="premio" name="premio" maxlength="60" value="{{ '' if nova else m.premio }}" placeholder="Ex.: 20% de desconto" required>
+</section>
+<section>
+  <h2>Contato</h2>
+  <p class="fino" style="margin:0">Opcional. Aparece no cartão da cliente.</p>
+  <label for="contato">WhatsApp com DDD</label><input id="contato" name="contato" type="tel" value="{{ m.contato }}">
+  <label for="endereco">Endereço</label><input id="endereco" name="endereco" maxlength="120" value="{{ m.endereco }}">
+</section>
+<button class="forte cheio" style="margin-top:0">Salvar</button>
+</form>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function luz(h) {
+    var v = [1, 3, 5].map(function (i) { var c = parseInt(h.substr(i, 2), 16) / 255; return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); });
+    return .2126 * v[0] + .7152 * v[1] + .0722 * v[2];
+  }
+  function pintar() {
+    var l = luz($("cor").value), claro = 1.05 / (l + .05) >= (l + .05) / (luz("#1d1a1b") + .05);
+    $("previa").style.background = $("cor").value;
+    $("previa").style.color = claro ? "#ffffff" : "#1d1a1b";
+  }
+  $("cor").oninput = pintar;
+  $("nome").oninput = function () { $("pNome").textContent = this.value || "Sua empresa"; };
+
+  function desenhar(img, lado, fundo) {
+    var c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = c.height = lado;
+    if (fundo) { x.fillStyle = "#fff"; x.fillRect(0, 0, lado, lado); }
+    var e = Math.min(lado / img.naturalWidth, lado / img.naturalHeight), w = img.naturalWidth * e, h = img.naturalHeight * e;
+    x.drawImage(img, (lado - w) / 2, (lado - h) / 2, w, h);
+    return c;
+  }
+  // Agrupa pixels parecidos e dá mais peso às cores vivas do que ao branco, preto e cinza.
+  function extrair(img) {
+    var d = desenhar(img, 80).getContext("2d").getImageData(0, 0, 80, 80).data, g = {}, usados = 0;
+    for (var i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      var r = d[i], v = d[i + 1], b = d[i + 2], mx = Math.max(r, v, b), mn = Math.min(r, v, b);
+      if (mn > 238) continue;
+      var k = (r >> 5) + "," + (v >> 5) + "," + (b >> 5), p = .08 + (mx - mn) / 255;
+      var q = g[k] || (g[k] = [0, 0, 0, 0, 0]);
+      q[0] += r; q[1] += v; q[2] += b; q[3]++; q[4] += p; usados++;
+    }
+    var lista = Object.keys(g).map(function (k) { return g[k]; }).filter(function (q) { return q[3] > usados * .02; }).sort(function (a, b) { return b[4] - a[4]; }), fim = [];
+    lista.forEach(function (q) {
+      var c = [q[0] / q[3], q[1] / q[3], q[2] / q[3]].map(Math.round);
+      if (fim.length < 5 && fim.every(function (o) { return Math.abs(o[0] - c[0]) + Math.abs(o[1] - c[1]) + Math.abs(o[2] - c[2]) > 70; })) fim.push(c);
+    });
+    return fim.map(function (c) { return "#" + c.map(function (n) { return n.toString(16).padStart(2, "0"); }).join(""); });
+  }
+  $("arquivo").onchange = function () {
+    var f = this.files[0];
+    if (!f) return;
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function () {
+      var c = desenhar(img, 180, true), dados = c.toDataURL("image/png");
+      if (dados.length > 120000) dados = c.toDataURL("image/jpeg", .88);
+      $("logo").value = dados; $("pLogo").src = dados; $("pLogo").hidden = false;
+      var cores = extrair(img); $("cores").textContent = "";
+      cores.forEach(function (cor) {
+        var b = document.createElement("button");
+        b.type = "button"; b.style.background = cor; b.setAttribute("aria-label", "Usar a cor " + cor);
+        b.onclick = function () { $("cor").value = cor; pintar(); };
+        $("cores").appendChild(b);
+      });
+      if (cores.length) { $("cor").value = cores[0]; pintar(); }
+      $("msg").textContent = cores.length ? "Toque na cor que você quer usar no cartão." : "Não achei cores nessa imagem. Escolha a cor abaixo.";
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { $("msg").textContent = "Não consegui abrir essa imagem. Tente um PNG ou JPG."; };
+    img.src = url;
+  };
+  pintar();
+})();
+</script>
+{% endblock %}

@@ -1,5 +1,5 @@
 """Cartão fidelidade com agenda: rotas do painel e do cartão da cliente."""
-import os
+import base64
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -9,14 +9,12 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 import banco
+import marca
 from banco import Banco, SessaoExpirada
-
-TOTAL = 8
-STUDIO = os.getenv("NOME_STUDIO", "Agatha Unhas")
 
 app = FastAPI(title="Cartão fidelidade", docs_url=None, redoc_url=None, openapi_url=None)
 telas = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -38,7 +36,8 @@ async def cookies_e_cabecalhos(request: Request, seguir):
     resposta = await seguir(request)
     if login := getattr(request.state, "login", None):
         guardar_login(resposta, login)
-    resposta.headers["Cache-Control"] = "no-store"
+    resposta.headers.setdefault("Cache-Control", "no-store")
+    resposta.headers["X-Content-Type-Options"] = "nosniff"
     resposta.headers["Referrer-Policy"] = "no-referrer"
     resposta.headers["X-Frame-Options"] = "DENY"
     return resposta
@@ -70,12 +69,41 @@ def logada(request: Request) -> Banco:
     return Banco(token)
 
 
+class SemEmpresa(Exception):
+    """A conta existe, mas a empresa ainda não foi cadastrada."""
+
+
+@app.exception_handler(SemEmpresa)
+def pedir_empresa(request, erro):
+    return RedirectResponse("/empresa", 303)
+
+
+def buscar_empresa(b: Banco) -> dict | None:
+    achados = b.listar("empresas", select="nome,contato,endereco,cor,logo,total,premio")
+    return achados[0] if achados else None
+
+
+def minha_marca(b: Banco) -> dict:
+    empresa = buscar_empresa(b)
+    if not empresa:
+        raise SemEmpresa
+    return marca.montar(empresa)
+
+
+def limpar_telefone(telefone: str) -> str | None:
+    """Só números, com 55 na frente. None se estiver errado; vazio é permitido."""
+    numero = re.sub(r"[^0-9]", "", telefone)
+    if len(numero) in (10, 11):
+        numero = "55" + numero
+    return numero if len(numero) in (0, 12, 13) else None
+
+
 def voltar(aviso="", pagina="/"):
     return RedirectResponse(f"{pagina}?aviso={quote(aviso)}" if aviso else pagina, 303)
 
 
-def mensagem_cartao(request: Request, c: dict) -> str:
-    return whatsapp(c["telefone"], f"Oi, {c['nome']}! Aqui está o seu cartão fidelidade: "
+def mensagem_cartao(request: Request, c: dict, empresa: str) -> str:
+    return whatsapp(c["telefone"], f"Oi, {c['nome']}! Aqui está o seu cartão fidelidade ({empresa}): "
                     f"https://{request.url.netloc}/cartao/{c['codigo']}")
 
 
@@ -85,7 +113,7 @@ def whatsapp(telefone, texto):
 
 def tela_login(request, criar=False, aviso="", status=200):
     return telas.TemplateResponse(request, "entrar.html", {
-        "studio": STUDIO, "criar": criar, "aviso": aviso}, status_code=status)
+        "m": marca.montar(None), "criar": criar, "aviso": aviso}, status_code=status)
 
 
 @app.get("/entrar")
@@ -100,6 +128,21 @@ def entrar(request: Request, email: str = Form(""), senha: str = Form("")):
         return tela_login(request, aviso="E-mail ou senha incorretos.", status=401)
     request.state.login = r.json()
     return voltar()
+
+
+@app.get("/cadastrar")
+def ver_cadastrar(request: Request):
+    return telas.TemplateResponse(request, "cadastrar.html", {"m": marca.montar(None)})
+
+
+@app.post("/cadastrar")
+def cadastrar(request: Request, convite: str = Form("")):
+    achado = re.search(r"([0-9a-f]{32})/?$", convite.strip().lower())
+    if not achado:
+        return telas.TemplateResponse(request, "cadastrar.html", {
+            "m": marca.montar(None), "aviso": "Esse convite não parece completo. Confira e tente de novo."},
+            status_code=400)
+    return RedirectResponse(f"/convite/{achado[1]}", 303)
 
 
 @app.get("/convite/{codigo}")
@@ -127,33 +170,68 @@ def sair():
     return r
 
 
+@app.get("/empresa")
+def ver_empresa(request: Request, aviso: str = "", b: Banco = Depends(logada)):
+    empresa = buscar_empresa(b)
+    return telas.TemplateResponse(request, "empresa.html", {
+        "m": marca.montar(empresa), "nova": not empresa, "aviso": aviso[:120]})
+
+
+@app.post("/empresa")
+def salvar_empresa(nome: str = Form(""), contato: str = Form(""), endereco: str = Form(""),
+                   cor: str = Form(""), premio: str = Form(""), total: int = Form(8),
+                   logo: str = Form(""), remover: bool = Form(False), b: Banco = Depends(logada)):
+    nome, numero, cor = nome.strip()[:40], limpar_telefone(contato), cor.lower()
+    if not nome:
+        return voltar("Escreva o nome da empresa.", "/empresa")
+    if numero is None:
+        return voltar("Confira o contato: use DDD e número.", "/empresa")
+    if not re.fullmatch(r"#[0-9a-f]{6}", cor) or not 4 <= total <= 12:
+        return voltar("Confira a cor e a quantidade de carimbos.", "/empresa")
+    dados = {"nome": nome, "contato": numero, "endereco": endereco.strip()[:120], "cor": cor,
+             "premio": premio.strip()[:60] or "Desconto", "total": total}
+    if remover:
+        dados["logo"] = ""
+    elif logo:
+        dados["logo"] = marca.conferir_logo(logo)
+        if dados["logo"] is None:
+            return voltar("Não consegui usar essa imagem. Tente outra.", "/empresa")
+    b.salvar_empresa(dados)
+    return voltar("Dados da empresa salvos.")
+
+
 @app.get("/")
-def painel(request: Request, aviso: str = "", b: Banco = Depends(logada)):
+def inicio(request: Request, aviso: str = ""):
+    if not (request.cookies.get("acesso") or request.cookies.get("renovar")):
+        return telas.TemplateResponse(request, "inicio.html", {"m": marca.montar(None)})
+    return painel(request, aviso, logada(request))
+
+
+def painel(request: Request, aviso: str, b: Banco):
+    m = minha_marca(b)
     hoje, limite = agora(), agora() + timedelta(hours=24)
     clientes = b.listar("clientes", select="id,nome,telefone,codigo,carimbos", order="nome")
     agenda = b.listar("agendamentos", select="id,horario,atendido,clientes(nome,telefone)",
                       horario=f"gte.{hoje:%Y-%m-%d}", order="horario")
     for c in clientes:
-        c["enviar"] = mensagem_cartao(request, c)
+        c["enviar"] = mensagem_cartao(request, c, m["nome"])
     for a in agenda:
         quando = datetime.fromisoformat(a["horario"])
         pessoa = a["clientes"]
         a["nome"], a["quando"] = pessoa["nome"], f"{quando:%d/%m, %H:%M}"
         a["perto"] = hoje <= quando <= limite
         a["lembrar"] = whatsapp(pessoa["telefone"], f"Oi, {pessoa['nome']}! Passando para lembrar do seu "
-                                f"horário dia {quando:%d/%m} às {quando:%H:%M}.")
+                                f"horário dia {quando:%d/%m} às {quando:%H:%M}. {m['nome']}")
     return telas.TemplateResponse(request, "painel.html", {
-        "studio": STUDIO, "aviso": aviso[:120], "agenda": agenda, "clientes": clientes, "total": TOTAL})
+        "m": m, "aviso": aviso[:120], "agenda": agenda, "clientes": clientes})
 
 
 def conferir_cliente(nome: str, telefone: str) -> tuple[dict, str]:
     """Limpa os dados digitados. Devolve (dados, erro)."""
-    nome, numero = nome.strip()[:60], re.sub(r"[^0-9]", "", telefone)
+    nome, numero = nome.strip()[:60], limpar_telefone(telefone)
     if not nome:
         return {}, "Escreva o nome da cliente."
-    if len(numero) in (10, 11):
-        numero = "55" + numero
-    if numero and len(numero) not in (12, 13):
+    if numero is None:
         return {}, "Confira o WhatsApp: use DDD e número."
     return {"nome": nome, "telefone": numero}, ""
 
@@ -173,15 +251,15 @@ def ficha(request: Request, cliente_id: UUID, aviso: str = "", b: Banco = Depend
     achados = b.listar("clientes", select="id,nome,telefone,codigo,carimbos", id=f"eq.{cliente_id}")
     if not achados:
         return voltar("Cliente não encontrada.")
-    c = achados[0]
+    c, m = achados[0], minha_marca(b)
     historico = b.listar("movimentos", select="tipo,quando", cliente_id=f"eq.{cliente_id}",
                          order="id.desc", limit="20")
-    for m in historico:
-        quando = datetime.fromisoformat(m["quando"]).astimezone(ZoneInfo("America/Sao_Paulo"))
-        m["quando"] = f"{quando:%d/%m/%Y, %H:%M}"
+    for h in historico:
+        quando = datetime.fromisoformat(h["quando"]).astimezone(ZoneInfo("America/Sao_Paulo"))
+        h["quando"] = f"{quando:%d/%m/%Y, %H:%M}"
     return telas.TemplateResponse(request, "ficha.html", {
-        "studio": STUDIO, "total": TOTAL, "aviso": aviso[:120], "historico": historico,
-        "enviar": mensagem_cartao(request, c), **c})
+        **c, "m": m, "aviso": aviso[:120], "historico": historico,
+        "enviar": mensagem_cartao(request, c, m["nome"])})
 
 
 @app.post("/clientes/{cliente_id}/editar")
@@ -197,14 +275,14 @@ def editar_cliente(cliente_id: UUID, nome: str = Form(""), telefone: str = Form(
 @app.post("/clientes/{cliente_id}/carimbar")
 def carimbar(cliente_id: UUID, ficha: bool = Form(False), b: Banco = Depends(logada)):
     ok = b.funcao("carimbar", p_cliente=str(cliente_id))
-    return voltar("Carimbo adicionado." if ok else "Cartela completa: use o desconto primeiro.",
+    return voltar("Carimbo adicionado." if ok else "Cartela completa: use o prêmio primeiro.",
                   f"/clientes/{cliente_id}" if ficha else "/")
 
 
 @app.post("/clientes/{cliente_id}/desconto")
 def usar_desconto(cliente_id: UUID, ficha: bool = Form(False), b: Banco = Depends(logada)):
     ok = b.funcao("usar_desconto", p_cliente=str(cliente_id))
-    return voltar("Desconto usado. Cartela nova iniciada." if ok else "A cartela ainda não está completa.",
+    return voltar("Prêmio usado. Cartela nova iniciada." if ok else "A cartela ainda não está completa.",
                   f"/clientes/{cliente_id}" if ficha else "/")
 
 
@@ -229,7 +307,7 @@ def agendar(cliente_id: UUID = Form(), horario: str = Form(""), b: Banco = Depen
 @app.post("/agenda/{item_id}/atendida")
 def atendida(item_id: UUID, b: Banco = Depends(logada)):
     return voltar({"ok": "Atendimento marcado e carimbo adicionado.",
-                   "cheia": "Cartela completa: use o desconto primeiro."}
+                   "cheia": "Cartela completa: use o prêmio primeiro."}
                   .get(b.funcao("atender", p_item=str(item_id)), "Esse atendimento já estava marcado."))
 
 
@@ -239,9 +317,27 @@ def cancelar(item_id: UUID, b: Banco = Depends(logada)):
     return voltar("Horário cancelado.")
 
 
-@app.get("/cartao/{codigo}")
-def cartao(request: Request, codigo: str):
+def buscar_cartao(codigo: str) -> dict:
     achados = Banco().funcao("cartao_publico", p_codigo=codigo)
     if not achados:
         raise HTTPException(404, "Cartão não encontrado.")
-    return telas.TemplateResponse(request, "cartao.html", {"studio": STUDIO, "total": TOTAL, **achados[0]})
+    return achados[0]
+
+
+@app.get("/cartao/{codigo}")
+def cartao(request: Request, codigo: str):
+    c = buscar_cartao(codigo)
+    m = marca.montar(c["empresa"])
+    if m["logo"]:
+        m["logo_url"] = f"/icone/{quote(codigo, safe='')}?v={m['versao']}"
+    return telas.TemplateResponse(request, "cartao.html", {"m": m, "nome": c["nome"], "carimbos": c["carimbos"]})
+
+
+@app.get("/icone/{codigo}")
+def icone(codigo: str):
+    """Logo da empresa, usado no cartão e no ícone da Tela de Início."""
+    dados = base64.b64decode((buscar_cartao(codigo)["empresa"] or {}).get("logo", ""))
+    if not dados:
+        raise HTTPException(404, "Sem logo.")
+    return Response(dados, media_type=marca.tipo_imagem(dados),
+                    headers={"Cache-Control": "private, max-age=86400"})

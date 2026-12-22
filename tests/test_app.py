@@ -1,4 +1,5 @@
 """Testes das rotas com um Supabase de mentira, sem internet."""
+import base64
 import json
 import sys
 from datetime import timedelta
@@ -11,7 +12,11 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import banco
 import main
+import marca
 
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nteste").decode()
+EMPRESA = {"nome": "Café <Bom>", "contato": "5551911112222", "endereco": "Rua A, 1", "cor": "#ffe08a",
+           "logo": PNG, "total": 8, "premio": "Café grátis"}
 ID = "11111111-1111-4111-8111-111111111111"
 
 
@@ -30,9 +35,11 @@ def pedidos(monkeypatch):
         if caminho.endswith("aceitar_convite"):
             return httpx.Response(200, json="ok" if corpo["p_codigo"] == "bom" else "convite")
         if caminho.endswith("cartao_publico"):
-            return httpx.Response(200, json=[{"nome": "<b>Ana</b>", "carimbos": 7}] if corpo["p_codigo"] == "abc" else [])
+            return httpx.Response(200, json=[{"nome": "<b>Ana</b>", "carimbos": 7, "empresa": EMPRESA}] if corpo["p_codigo"] == "abc" else [])
         if r.headers.get("authorization") == "Bearer vencido":
             return httpx.Response(401, json={})
+        if caminho.endswith("/empresas") and r.method == "GET":
+            return httpx.Response(200, json=[] if r.headers["authorization"] == "Bearer nova" else [EMPRESA])
         if caminho.endswith("/atender"):
             return httpx.Response(200, json="cheia")
         if "/rpc/" in caminho:
@@ -56,7 +63,7 @@ def web(pedidos):
 
 
 def test_painel_exige_login(web, pedidos):
-    for r in (web.get("/"), web.post("/clientes", data={"nome": "X"}), web.post(f"/clientes/{ID}/excluir")):
+    for r in (web.get("/empresa"), web.post("/clientes", data={"nome": "X"}), web.post(f"/clientes/{ID}/excluir")):
         assert r.status_code == 303 and r.headers["location"] == "/entrar"
     assert pedidos == []
 
@@ -81,7 +88,7 @@ def test_renova_sessao_e_recusa_vencida(web):
 def test_painel_e_acoes(web, pedidos):
     web.cookies.set("acesso", "ok")
     html = web.get("/").text
-    assert "Usar desconto" in html and "02/01, 14:00" in html and "wa.me/5551999999999" in html
+    assert "Usar prêmio" in html and "02/01, 14:00" in html and "wa.me/5551999999999" in html
     assert "https%3A//teste/cartao/abc" in html
     web.post("/clientes", data={"nome": " Bia ", "telefone": "(51) 98888-7777"})
     assert json.loads(pedidos[-1].content) == {"nome": "Bia", "telefone": "5551988887777"}
@@ -135,3 +142,46 @@ def test_ficha_fica_dentro_do_painel(web):
 def test_cartao_da_cliente_nao_leva_ao_painel(web):
     html = web.get("/cartao/abc").text
     assert "/entrar" not in html and "/clientes" not in html and "Já adicionei" in html
+
+
+def test_pagina_inicial_e_cadastro(web, pedidos):
+    assert "Cadastrar minha empresa" in web.get("/").text and pedidos == []
+    assert web.post("/cadastrar", data={"convite": "oi"}).status_code == 400
+    codigo = "a" * 32
+    r = web.post("/cadastrar", data={"convite": f"https://teste/convite/{codigo}"})
+    assert r.headers["location"] == f"/convite/{codigo}"
+
+
+def test_conta_sem_empresa_vai_para_o_cadastro(web):
+    web.cookies.set("acesso", "nova")
+    assert web.get("/").headers["location"] == "/empresa"
+    assert "Cadastre sua empresa" in web.get("/empresa").text
+
+
+def test_salvar_empresa(web, pedidos):
+    web.cookies.set("acesso", "ok")
+    dados = {"nome": "Agatha", "contato": "51 91111-2222", "cor": "#AA3366", "total": "10", "premio": "Esmaltação"}
+    r = web.post("/empresa", data={**dados, "logo": "data:image/png;base64," + PNG})
+    assert "salvos" in r.headers["location"]
+    enviado = json.loads(pedidos[-1].content)
+    assert enviado["logo"] == PNG and enviado["cor"] == "#aa3366" and enviado["contato"] == "5551911112222"
+    web.post("/empresa", data=dados)
+    assert "logo" not in json.loads(pedidos[-1].content)
+    antes = len(pedidos)
+    svg = base64.b64encode(b"<svg onload=alert(1)>").decode()
+    for ruim in ({"logo": svg}, {"cor": "red;}"}, {"total": "99"}, {"nome": " "}):
+        assert web.post("/empresa", data={**dados, **ruim}).headers["location"].startswith("/empresa?aviso=")
+    assert len(pedidos) == antes
+
+
+def test_cartao_com_a_marca(web):
+    html = web.get("/cartao/abc").text
+    assert "Café &lt;Bom&gt;" in html and "Café grátis" in html and "Rua A, 1" in html and "--cor:#ffe08a" in html
+    r = web.get("/icone/abc")
+    assert r.headers["content-type"] == "image/png" and r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_contraste_das_cores():
+    assert marca.texto_sobre("#ffe08a") == "#1d1a1b" and marca.texto_sobre("#8c2f4f") == "#ffffff"
+    for cor in ("#ffffff", "#ffe08a", "#00ff00", "#8c2f4f", "#000000"):
+        assert marca._contraste_branco(marca._rgb(marca.escurecer(cor))) >= 5.2

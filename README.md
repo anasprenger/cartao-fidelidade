@@ -1,9 +1,10 @@
 # Cartão fidelidade
 
-Sistema para uma manicure trocar o cartãozinho de papel por um cartão digital, com agenda no mesmo painel.
+Sistema para pequenos negócios trocarem o cartãozinho de papel por um cartão digital com a própria marca, com agenda no mesmo painel.
 
+- **Marca da empresa:** nome, logo, cor extraída da imagem, tamanho da cartela e prêmio.
 - **Acesso por convite:** link de uso único, válido por 7 dias.
-- **Painel com login:** clientes, carimbos, desconto e agenda.
+- **Painel com login:** clientes, carimbos, prêmio e agenda.
 - **Cartão da cliente:** uma página própria, aberta por um link enviado pelo WhatsApp.
 - **Lembrete:** abre o WhatsApp com a mensagem pronta. Nada é enviado sozinho.
 
@@ -17,6 +18,7 @@ Python (FastAPI e Jinja2), Supabase (PostgreSQL, login e Row Level Security), Ve
 | --- | --- |
 | `main.py` | Rotas do painel e do cartão |
 | `banco.py` | Conversa com o Supabase |
+| `marca.py` | Cores com contraste e validação do logo |
 | `templates/` | Telas em HTML |
 | `supabase/` | Tabelas, permissões, funções e convites |
 | `tests/` | Testes das rotas |
@@ -24,7 +26,7 @@ Python (FastAPI e Jinja2), Supabase (PostgreSQL, login e Row Level Security), Ve
 ## Segurança
 
 - Cada profissional só enxerga as próprias clientes, regra aplicada no banco pelo RLS.
-- O link do cartão usa um código aleatório e mostra só o nome e os carimbos.
+- O link do cartão usa um código aleatório e mostra só o nome, os carimbos e os dados públicos da empresa.
 - A chave que aparece em `banco.py` é a pública do Supabase. Nenhuma chave secreta é usada.
 
 ## Rodar no computador
@@ -39,4 +41,4 @@ O login guarda cookies seguros, por isso no computador use `http://localhost:800
 
 ## Próximos passos
 
-Google Wallet e validade dos carimbos.
+Google Wallet, cadastro aberto com confirmação de e-mail e validade dos carimbos.

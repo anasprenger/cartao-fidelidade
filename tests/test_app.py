@@ -35,10 +35,14 @@ def pedidos(monkeypatch):
             return httpx.Response(401, json={})
         if caminho.endswith("/atender"):
             return httpx.Response(200, json="cheia")
+        if "/rpc/" in caminho:
+            return httpx.Response(200, json=True)
         if r.method == "POST":
             return httpx.Response(409 if "horario" in corpo else 201, json=None)
         if caminho.endswith("/clientes"):
             return httpx.Response(200, json=[{"id": ID, "nome": "Ana", "telefone": "5551999999999", "codigo": "abc", "carimbos": 8}])
+        if caminho.endswith("/movimentos"):
+            return httpx.Response(200, json=[{"tipo": "carimbo", "quando": "2026-12-22T04:58:00.1234+00:00"}])
         return httpx.Response(200, json=[{"id": ID, "horario": "2030-01-02T14:00:00", "atendido": False,
                                           "clientes": {"nome": "Ana", "telefone": ""}}])
 
@@ -115,3 +119,19 @@ def test_editar_cliente(web, pedidos):
     antes = len(pedidos)
     assert "Confira" in web.post(f"/clientes/{ID}/editar", data={"nome": "Ana", "telefone": "12"}).headers["location"]
     assert len(pedidos) == antes
+
+
+def test_ficha_fica_dentro_do_painel(web):
+    assert web.get(f"/clientes/{ID}").headers["location"] == "/entrar"
+    web.cookies.set("acesso", "ok")
+    assert 'href="/cartao/' not in web.get("/").text
+    html = web.get(f"/clientes/{ID}").text
+    assert "Voltar ao painel" in html and "22/12/2026, 01:58" in html and "Tela de In" not in html
+    r = web.post(f"/clientes/{ID}/desconto", data={"ficha": "1"})
+    assert r.headers["location"].startswith(f"/clientes/{ID}?aviso=")
+    assert web.post(f"/clientes/{ID}/desconto").headers["location"].startswith("/?aviso=")
+
+
+def test_cartao_da_cliente_nao_leva_ao_painel(web):
+    html = web.get("/cartao/abc").text
+    assert "/entrar" not in html and "/clientes" not in html and "Já adicionei" in html

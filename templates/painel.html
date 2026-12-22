@@ -34,7 +34,7 @@
     {% if c.carimbos >= total %}<form method="post" action="/clientes/{{ c.id }}/desconto"><button class="forte">Usar desconto</button></form>
     {% else %}<form method="post" action="/clientes/{{ c.id }}/carimbar"><button>Carimbar</button></form>{% endif %}
     <a class="botao" href="{{ c.enviar }}" target="_blank" rel="noopener">Enviar</a>
-    <a class="botao" href="/cartao/{{ c.codigo }}" target="_blank">Ver cartão</a>
+    <a class="botao" href="/clientes/{{ c.id }}">Abrir ficha</a>
     <form method="post" action="/clientes/{{ c.id }}/excluir" onsubmit="return confirm('Excluir esta cliente, com carimbos e horários?')"><button>Excluir</button></form>
   </div>
   <details>

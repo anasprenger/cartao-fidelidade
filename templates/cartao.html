@@ -1,16 +1,31 @@
 {% extends "base.html" %}
 {% block head %}<meta http-equiv="refresh" content="20">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{{ studio }}">{% endblock %}
 {% block titulo %}Cartão de {{ nome }}{% endblock %}
 {% block corpo %}
-<section class="cartao">
-  <div class="linha"><span>{{ studio }}</span><span>Cartão fidelidade</span></div>
-  <h1 style="margin:16px 0 0;overflow-wrap:anywhere">{{ nome }}</h1>
-  <div class="selos" role="img" aria-label="{{ carimbos }} de {{ total }} carimbos">
-  {% for i in range(1, total + 1) %}<div class="selo{% if i <= carimbos %} on{% endif %}">{% if i <= carimbos %}&#10003;{% else %}{{ i }}{% endif %}</div>{% endfor %}
-  </div>
-  {% set falta = total - carimbos %}
-  <strong>{% if falta <= 0 %}Cartela completa: desconto liberado{% elif falta == 1 %}Falta 1 carimbo para o desconto{% else %}Faltam {{ falta }} carimbos para o desconto{% endif %}</strong>
-</section>
-<p class="fino">No iPhone, toque em Compartilhar e depois em Adicionar à Tela de Início para ter o cartão sempre à mão.</p>
+{% include "_cartela.html" %}
+<div id="dica" hidden>
+  <p class="fino" id="passos"></p>
+  <button type="button" id="feito">Já adicionei</button>
+</div>
+<script>
+// O recado some quando o cartão abre pela Tela de Início ou depois de "Já adicionei".
+(function () {
+  var dica = document.getElementById("dica"), feito = false;
+  var instalado = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  try { feito = localStorage.getItem("dica-feita") === "1"; } catch (e) {}
+  if (instalado || feito) return;
+  document.getElementById("passos").textContent = "Para ter o cartão sempre à mão, " +
+    (/Android/.test(navigator.userAgent)
+      ? "abra o menu do navegador e toque em Adicionar à tela inicial."
+      : "toque em Compartilhar e depois em Adicionar à Tela de Início.");
+  dica.hidden = false;
+  document.getElementById("feito").onclick = function () {
+    dica.hidden = true;
+    try { localStorage.setItem("dica-feita", "1"); } catch (e) {}
+  };
+})();
+</script>
 {% endblock %}

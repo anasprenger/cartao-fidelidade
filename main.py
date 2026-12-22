@@ -70,8 +70,13 @@ def logada(request: Request) -> Banco:
     return Banco(token)
 
 
-def voltar(aviso=""):
-    return RedirectResponse("/?aviso=" + quote(aviso) if aviso else "/", 303)
+def voltar(aviso="", pagina="/"):
+    return RedirectResponse(f"{pagina}?aviso={quote(aviso)}" if aviso else pagina, 303)
+
+
+def mensagem_cartao(request: Request, c: dict) -> str:
+    return whatsapp(c["telefone"], f"Oi, {c['nome']}! Aqui está o seu cartão fidelidade: "
+                    f"https://{request.url.netloc}/cartao/{c['codigo']}")
 
 
 def whatsapp(telefone, texto):
@@ -128,10 +133,8 @@ def painel(request: Request, aviso: str = "", b: Banco = Depends(logada)):
     clientes = b.listar("clientes", select="id,nome,telefone,codigo,carimbos", order="nome")
     agenda = b.listar("agendamentos", select="id,horario,atendido,clientes(nome,telefone)",
                       horario=f"gte.{hoje:%Y-%m-%d}", order="horario")
-    site = f"https://{request.url.netloc}"
     for c in clientes:
-        c["enviar"] = whatsapp(c["telefone"], f"Oi, {c['nome']}! Aqui está o seu cartão fidelidade: "
-                               f"{site}/cartao/{c['codigo']}")
+        c["enviar"] = mensagem_cartao(request, c)
     for a in agenda:
         quando = datetime.fromisoformat(a["horario"])
         pessoa = a["clientes"]
@@ -164,6 +167,23 @@ def nova_cliente(nome: str = Form(""), telefone: str = Form(""), b: Banco = Depe
     return voltar(f"Cadastro feito: {dados['nome']}.")
 
 
+@app.get("/clientes/{cliente_id}")
+def ficha(request: Request, cliente_id: UUID, aviso: str = "", b: Banco = Depends(logada)):
+    """Visão da profissional: o cartão dentro do painel, com ações e histórico."""
+    achados = b.listar("clientes", select="id,nome,telefone,codigo,carimbos", id=f"eq.{cliente_id}")
+    if not achados:
+        return voltar("Cliente não encontrada.")
+    c = achados[0]
+    historico = b.listar("movimentos", select="tipo,quando", cliente_id=f"eq.{cliente_id}",
+                         order="id.desc", limit="20")
+    for m in historico:
+        quando = datetime.fromisoformat(m["quando"]).astimezone(ZoneInfo("America/Sao_Paulo"))
+        m["quando"] = f"{quando:%d/%m/%Y, %H:%M}"
+    return telas.TemplateResponse(request, "ficha.html", {
+        "studio": STUDIO, "total": TOTAL, "aviso": aviso[:120], "historico": historico,
+        "enviar": mensagem_cartao(request, c), **c})
+
+
 @app.post("/clientes/{cliente_id}/editar")
 def editar_cliente(cliente_id: UUID, nome: str = Form(""), telefone: str = Form(""),
                    b: Banco = Depends(logada)):
@@ -175,15 +195,17 @@ def editar_cliente(cliente_id: UUID, nome: str = Form(""), telefone: str = Form(
 
 
 @app.post("/clientes/{cliente_id}/carimbar")
-def carimbar(cliente_id: UUID, b: Banco = Depends(logada)):
+def carimbar(cliente_id: UUID, ficha: bool = Form(False), b: Banco = Depends(logada)):
     ok = b.funcao("carimbar", p_cliente=str(cliente_id))
-    return voltar("Carimbo adicionado." if ok else "Cartela completa: use o desconto primeiro.")
+    return voltar("Carimbo adicionado." if ok else "Cartela completa: use o desconto primeiro.",
+                  f"/clientes/{cliente_id}" if ficha else "/")
 
 
 @app.post("/clientes/{cliente_id}/desconto")
-def usar_desconto(cliente_id: UUID, b: Banco = Depends(logada)):
+def usar_desconto(cliente_id: UUID, ficha: bool = Form(False), b: Banco = Depends(logada)):
     ok = b.funcao("usar_desconto", p_cliente=str(cliente_id))
-    return voltar("Desconto usado. Cartela nova iniciada." if ok else "A cartela ainda não está completa.")
+    return voltar("Desconto usado. Cartela nova iniciada." if ok else "A cartela ainda não está completa.",
+                  f"/clientes/{cliente_id}" if ficha else "/")
 
 
 @app.post("/clientes/{cliente_id}/excluir")
